@@ -4059,6 +4059,13 @@
         let cloudMode = false;
         let cloudAuthed = false;
         let cloudPushTimer = null;
+        let lastCloudUpdatedAt = '';
+        let cloudSyncTimer = null;
+        let cloudSyncInFlight = false;
+        let cloudPushPending = false;
+        let cloudSyncIsAdmin = false;
+        let cloudSyncListenersBound = false;
+        const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('yonsierr_state_sync') : null;
 
         function mergeLoadedState(parsed) {
             if (!parsed || typeof parsed !== 'object') return clone(DEFAULT_DATA);
@@ -4081,6 +4088,7 @@
         function scheduleCloudPush() {
             if (!cloudMode || !cloudAuthed) return;
             clearTimeout(cloudPushTimer);
+            cloudPushPending = true;
             const hint = $('#saveStateHint');
             if (hint) hint.textContent = 'กำลังซิงค์...';
             cloudPushTimer = setTimeout(async () => {
@@ -4096,12 +4104,19 @@
                         return toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ค่ะ');
                     }
                     if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json().catch(() => null);
+                    if (data && data.updatedAt) {
+                        lastCloudUpdatedAt = data.updatedAt;
+                        try { syncChannel?.postMessage({ type: 'state-updated', updatedAt: data.updatedAt }); } catch (_) {}
+                    }
                     if (hint) {
                         hint.textContent = '✓ ซิงค์ขึ้น Cloud แล้ว';
                         hint.classList.add('saved');
                     }
                 } catch (_) {
                     if (hint) hint.textContent = 'ซิงค์ Cloud ไม่สำเร็จ (เก็บในเครื่องแล้ว)';
+                } finally {
+                    cloudPushPending = false;
                 }
             }, 450);
         }
@@ -4186,6 +4201,7 @@
                 $('#adminAuthGate')?.classList.remove('open');
                 if ($('#adminLogoutBtn')) $('#adminLogoutBtn').style.display = '';
                 await pullCloudState(true);
+                startCloudAutoSync(true);
                 toast('เข้าสู่ระบบหลังบ้านแล้ว');
             } catch (_) {
                 if (errEl) errEl.textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ';
@@ -4197,8 +4213,16 @@
         async function cloudLogout() {
             try { await fetch('/api/auth', { method: 'DELETE' }); } catch (_) {}
             cloudAuthed = false;
+            if (cloudSyncTimer) { clearInterval(cloudSyncTimer); cloudSyncTimer = null; }
             $('#adminAuthGate')?.classList.add('open');
             if ($('#authPassInp')) $('#authPassInp').value = '';
+        }
+
+        function isUserTypingNow() {
+            const ae = document.activeElement;
+            if (!ae) return false;
+            const tag = ae.tagName;
+            return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(ae.isContentEditable);
         }
 
         async function pullCloudState(isAdminMode = false) {
@@ -4207,21 +4231,72 @@
             const data = await res.json().catch(() => null);
             if (!data || !data.ok) return false;
             cloudMode = true;
+            if (data.updatedAt) lastCloudUpdatedAt = data.updatedAt;
             if (data.hasData && data.state) {
                 STATE = mergeLoadedState(data.state);
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) {}
             } else if (isAdminMode && cloudAuthed) {
-                await fetch('/api/state', {
+                const putRes = await fetch('/api/state', {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ state: STATE })
                 });
+                const putData = await putRes.json().catch(() => null);
+                if (putData && putData.updatedAt) lastCloudUpdatedAt = putData.updatedAt;
             }
-            if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
-            if (typeof updateNavBadges === 'function') updateNavBadges();
-            if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
-            if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+            if (!$('#adminAuthGate')) {
+                document.title = (STATE?.home?.name || 'Yonsierr') + ' — Commission & Portfolio';
+            }
+            if (typeof renderBuilder === 'function' && !$('#adminAuthGate')) {
+                if (typeof ensureValidActiveMode === 'function') ensureValidActiveMode();
+                renderBuilder();
+            } else {
+                if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
+                if (typeof updateNavBadges === 'function') updateNavBadges();
+                if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
+                if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+            }
             return true;
+        }
+
+        async function checkCloudUpdates(isAdminMode = false) {
+            if (!cloudMode || cloudSyncInFlight || cloudPushPending) return;
+            if (isAdminMode && !cloudAuthed) return;
+            if (document.visibilityState === 'hidden') return;
+            if (isUserTypingNow()) return;
+            cloudSyncInFlight = true;
+            try {
+                const res = await fetch('/api/state?meta=1', { cache: 'no-store' });
+                if (!res.ok) return;
+                const meta = await res.json().catch(() => null);
+                if (meta && meta.ok && meta.updatedAt && meta.updatedAt !== lastCloudUpdatedAt) {
+                    await pullCloudState(isAdminMode);
+                }
+            } catch (_) {
+            } finally {
+                cloudSyncInFlight = false;
+            }
+        }
+
+        function startCloudAutoSync(isAdminMode = false) {
+            cloudSyncIsAdmin = Boolean(isAdminMode);
+            if (cloudSyncTimer) clearInterval(cloudSyncTimer);
+            cloudSyncTimer = setInterval(() => checkCloudUpdates(cloudSyncIsAdmin), 5000);
+            if (!cloudSyncListenersBound) {
+                cloudSyncListenersBound = true;
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') checkCloudUpdates(cloudSyncIsAdmin);
+                });
+                window.addEventListener('focus', () => checkCloudUpdates(cloudSyncIsAdmin));
+                if (syncChannel) {
+                    syncChannel.onmessage = ev => {
+                        const msg = ev?.data;
+                        if (msg && msg.type === 'state-updated' && (!msg.updatedAt || msg.updatedAt !== lastCloudUpdatedAt)) {
+                            checkCloudUpdates(cloudSyncIsAdmin);
+                        }
+                    };
+                }
+            }
         }
 
         async function cloudBootstrap() {
@@ -4245,10 +4320,12 @@
                     cloudAuthed = true;
                     if ($('#adminLogoutBtn')) $('#adminLogoutBtn').style.display = '';
                     await pullCloudState(true);
+                    startCloudAutoSync(true);
                 } catch (_) {}
             } else {
                 try {
-                    await pullCloudState(false);
+                    const pulled = await pullCloudState(false);
+                    if (pulled) startCloudAutoSync(false);
                 } catch (_) {}
             }
         }

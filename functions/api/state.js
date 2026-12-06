@@ -1,4 +1,4 @@
-import { json, readSiteState, verifyAdminToken, writeSiteState } from './_utils.js';
+import { json, readSiteStateRecord, readSiteUpdatedAt, verifyAdminToken, writeSiteState } from './_utils.js';
 
 function sanitizePublicState(state) {
   if (!state || typeof state !== 'object') return null;
@@ -13,11 +13,21 @@ export async function onRequestGet({ request, env }) {
   if (!env.DB) {
     return json({ ok: false, error: 'D1 binding "DB" is not configured.' }, 501);
   }
+  const url = new URL(request.url);
+  if (url.searchParams.get('meta') === '1') {
+    const meta = await readSiteUpdatedAt(env.DB);
+    return json({
+      ok: true,
+      hasData: meta.hasData,
+      updatedAt: meta.updatedAt
+    });
+  }
   const isAdmin = await verifyAdminToken(request, env);
-  const state = await readSiteState(env.DB);
+  const { state, updatedAt } = await readSiteStateRecord(env.DB);
   return json({
     ok: true,
     hasData: Boolean(state),
+    updatedAt,
     isAdmin,
     state: isAdmin ? state : sanitizePublicState(state)
   });

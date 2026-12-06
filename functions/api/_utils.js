@@ -76,18 +76,40 @@ export async function ensureStateTable(db) {
     .run();
 }
 
-export async function readSiteState(db) {
+export async function readSiteUpdatedAt(db) {
+  await ensureStateTable(db);
+  const row = await db
+    .prepare('SELECT updated_at FROM site_data WHERE id = ?')
+    .bind('main')
+    .first();
+  return {
+    hasData: Boolean(row),
+    updatedAt: row && row.updated_at ? String(row.updated_at) : ''
+  };
+}
+
+export async function readSiteStateRecord(db) {
   await ensureStateTable(db);
   const row = await db
     .prepare('SELECT payload, updated_at FROM site_data WHERE id = ?')
     .bind('main')
     .first();
-  if (!row || !row.payload) return null;
-  try {
-    return JSON.parse(row.payload);
-  } catch {
-    return null;
+  if (!row || !row.payload) {
+    return { state: null, updatedAt: row && row.updated_at ? String(row.updated_at) : '' };
   }
+  try {
+    return {
+      state: JSON.parse(row.payload),
+      updatedAt: row.updated_at ? String(row.updated_at) : ''
+    };
+  } catch {
+    return { state: null, updatedAt: row.updated_at ? String(row.updated_at) : '' };
+  }
+}
+
+export async function readSiteState(db) {
+  const rec = await readSiteStateRecord(db);
+  return rec.state;
 }
 
 export async function writeSiteState(db, stateObj) {
