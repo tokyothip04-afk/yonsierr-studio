@@ -8432,7 +8432,6 @@
                 <h3 id="sfLbTitle"
                     style="font-family:'Fraunces','Mali',serif;font-size:17px;margin-top:10px;color:var(--jade)"></h3>
                 <p id="sfLbDesc" style="font-size:11.5px;color:var(--ink-soft);margin-top:3px"></p>
-                <div class="sf-lb-cta-wrap" id="sfLbRateCta" style="display:none"></div>
                 <div class="sf-lb-nav">
                     <button type="button" onclick="stepSfLb(-1)">‹ ก่อนหน้า</button>
                     <button type="button" onclick="stepSfLb(1)">ถัดไป ›</button>
@@ -9643,6 +9642,7 @@
         let bPendingExitHtml = '';
         let sfIsTransitioning = false;
         let sfTransitionTimer = null;
+        let sfGhostTimer = null;
 
         function setBuilderPage(page) {
             const oldPage = bPage;
@@ -11353,14 +11353,16 @@
             const footHtml = `${footContactsHtml}<p class="sf-foot">✦ yonsierr.art · © 2026 yonsierr ✦</p>`;
             const enterCls = bPageAnimDir === 'next' ? 'sf-enter-next' : (bPageAnimDir === 'prev' ? 'sf-enter-prev' : '');
             const exitCls = bPageAnimDir === 'next' ? 'sf-exit-next' : (bPageAnimDir === 'prev' ? 'sf-exit-prev' : '');
-            const ghostHtml = (bPendingExitHtml && exitCls) ? `<div class="sf-page-ghost ${exitCls}" id="sfPageGhost">${bPendingExitHtml}</div>` : '';
+            const safeExitHtml = bPendingExitHtml ? bPendingExitHtml.replace(/\s+id=(?:"[^"]*"|'[^']*')/gi, '') : '';
+            const ghostHtml = (safeExitHtml && exitCls) ? `<div class="sf-page-ghost ${exitCls}" id="sfPageGhost" aria-hidden="true">${safeExitHtml}</div>` : '';
             const subDir = bSubAnimDir;
             bPageAnimDir = '';
             bSubAnimDir = '';
             bPendingExitHtml = '';
+            clearTimeout(sfGhostTimer);
             win.innerHTML = `${topHtml}<div class="sf-page-stage">${ghostHtml}<div class="sf-page-pane ${enterCls}" id="sfPagePane">${bodyHtml}${footHtml}</div></div>`;
             if (ghostHtml) {
-                setTimeout(() => { $('#sfPageGhost')?.remove(); }, 260);
+                sfGhostTimer = setTimeout(() => { $('#sfPageGhost')?.remove(); layoutBentoMasonry(); }, 270);
             }
             if (subDir) {
                 const subPane = $('#sfCommSubPane');
@@ -11387,6 +11389,7 @@
             renderSfDrawer();
             setupDragDrop();
             layoutBentoMasonry();
+            requestAnimationFrame(() => layoutBentoMasonry());
             if (bPage === 'calc') calcSf();
         }
 
@@ -13609,18 +13612,6 @@
                 : `<span>${esc(a.e)}</span>`;
             $('#sfLbTitle').textContent = a.t;
             $('#sfLbDesc').textContent = a.d ? `${a.d} · #${normGalCat(a)}` : `#${normGalCat(a)}`;
-            const ctaWrap = $('#sfLbRateCta');
-            if (ctaWrap) {
-                const svc = getServiceById(a.mode);
-                const showRateCta = Boolean(svc && svc.enabled !== false && svc.commsStatus !== 'hidden');
-                if (showRateCta) {
-                    ctaWrap.innerHTML = `<button type="button" class="sf-lb-rate-btn" onclick="goToServiceRatesFromLb('${esc(svc.id)}')">🏷️ ดูเรทราคางานนี้ (${esc(svc.icon)} ${esc(svc.name)}) →</button>`;
-                    ctaWrap.style.display = 'flex';
-                } else {
-                    ctaWrap.innerHTML = '';
-                    ctaWrap.style.display = 'none';
-                }
-            }
             $('#sfLightbox').classList.add('open');
         }
         function goToServiceRatesFromLb(svcId) {
@@ -13769,7 +13760,7 @@
             }
         }
         function layoutBentoMasonry() {
-            const zone = $('#vbDropZone');
+            const zone = $('#sfPagePane #vbDropZone') || $('#vbDropZone');
             if (!zone) return;
             const blocks = Array.from(zone.querySelectorAll('.vb-block'));
             blocks.forEach(updateBlockMasonrySpan);
@@ -13787,7 +13778,7 @@
 
         /* ================= DRAG & DROP (CSS GRID + LISTS) ================= */
         function setupDragDrop() {
-            const zone = $('#vbDropZone');
+            const zone = $('#sfPagePane #vbDropZone') || $('#vbDropZone');
             const arr = getActiveBlockArray();
 
             if (zone && arr && !bPreview) {
