@@ -4056,6 +4056,13 @@
             if (typeof currentGalTab !== 'undefined' && !all.some(s => s.id === currentGalTab)) currentGalTab = firstAll;
         }
 
+        function refreshCurrentAdminView() {
+            if (typeof currentView === 'undefined') return;
+            if (currentView === 'rates' && typeof renderRatesAdmin === 'function') renderRatesAdmin();
+            else if (currentView === 'gallery' && typeof renderGalleryAdmin === 'function') renderGalleryAdmin();
+            else if (currentView === 'tos' && typeof renderTosDataAdmin === 'function') renderTosDataAdmin();
+        }
+
         let cloudMode = false;
         let cloudAuthed = false;
         let cloudPushTimer = null;

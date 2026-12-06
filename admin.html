@@ -7984,7 +7984,8 @@
                         <p class="view-sub">โครงสร้างราคาเดียวจบ ไม่มีตัวคูณเชิงพาณิชย์ · บันทึกแล้วดึงไปหน้า Rates
                             และใบออเดอร์ทันที</p>
                     </div>
-                    <div style="display:flex;gap:8px">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-soft" onclick="openServiceManager()"><i data-ico="layers"></i> จัดการหมวดหมู่หลัก</button>
                         <button type="button" class="btn btn-sky" onclick="openSimulator('rates')"><i data-ico="palette"></i> เปิดหน้าจำลอง
                             Rates ➜</button>
                         <button type="button" class="btn btn-lime" onclick="addNewRateStyle()">+ เพิ่มสไตล์ใหม่</button>
@@ -8016,13 +8017,27 @@
                         <p class="view-sub">บันทึกผลงานตรงนี้แล้วทั้งแถบผลงานล่าสุดหน้า Home และหน้า Gallery
                             จะดึงไปแสดงอัตโนมัติ (คำอธิบายไม่บังคับ)</p>
                     </div>
-                    <button type="button" class="btn btn-sky" onclick="openSimulator('gallery')"><i data-ico="palette"></i> เปิดหน้าจำลอง
-                        Gallery ➜</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-soft" onclick="openServiceManager()"><i data-ico="layers"></i> จัดการประเภทงาน</button>
+                        <button type="button" class="btn btn-sky" onclick="openSimulator('gallery')"><i data-ico="palette"></i> เปิดหน้าจำลอง
+                            Gallery ➜</button>
+                    </div>
                 </div>
 
                 <div class="seg" id="galSeg">
                     <button type="button" class="on" onclick="setGalTab('draw', this)">🎨 งานวาด</button>
                     <button type="button" onclick="setGalTab('anim', this)">🎬 อนิเมทรูป</button>
+                </div>
+
+                <div class="panel" style="padding:12px">
+                    <div class="panel-head" style="margin-bottom:8px">
+                        <h3>จัดการหมวดหมู่สไตล์งาน (Gallery)</h3>
+                        <div style="display:flex;gap:6px;flex:1;max-width:340px;justify-content:flex-end">
+                            <input class="inp" id="newGalCatInput" placeholder="ชื่อหมวดหมู่ใหม่ เช่น Fanart, Comic..." style="padding:5px 8px;font-size:12px" onkeydown="if(event.key==='Enter'){event.preventDefault();addGalCatAdmin();}">
+                            <button type="button" class="btn btn-lime btn-sm" onclick="addGalCatAdmin()" style="white-space:nowrap">+ เพิ่มหมวด</button>
+                        </div>
+                    </div>
+                    <div id="galCatManagerWrap" style="display:flex;flex-wrap:wrap;gap:8px"></div>
                 </div>
 
                 <div class="panel">
@@ -8868,6 +8883,13 @@
         }
         function closeServiceManager() {
             $('#serviceMgrModal')?.classList.remove('open');
+            refreshCurrentAdminView();
+        }
+        function refreshCurrentAdminView() {
+            if (typeof currentView === 'undefined') return;
+            if (currentView === 'rates' && typeof renderRatesAdmin === 'function') renderRatesAdmin();
+            else if (currentView === 'gallery' && typeof renderGalleryAdmin === 'function') renderGalleryAdmin();
+            else if (currentView === 'tos' && typeof renderTosDataAdmin === 'function') renderTosDataAdmin();
         }
         function renderServiceManagerHtml() {
             const list = getServices();
@@ -8949,6 +8971,7 @@
             ensureServiceBuckets(STATE, svc);
             persist();
             renderServiceManager();
+            refreshCurrentAdminView();
             if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
             toast('เพิ่มประเภทงานใหม่แล้ว');
         }
@@ -9012,6 +9035,7 @@
             persist();
             if (rerender) {
                 renderServiceManager();
+                refreshCurrentAdminView();
                 if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
             }
         }
@@ -9023,6 +9047,7 @@
             list.splice(ni, 0, item);
             persist();
             renderServiceManager();
+            refreshCurrentAdminView();
             if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
         }
         function deleteService(idx) {
@@ -9042,6 +9067,7 @@
             ensureValidActiveMode();
             persist();
             renderServiceManager();
+            refreshCurrentAdminView();
             if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
             toast(`🗑 ลบประเภท "${target.name}" แล้ว`);
         }
@@ -14345,6 +14371,28 @@
             toast('ลบสไตล์งานแล้ว');
         }
 
+        function moveRateStyle(idx, dir) {
+            const sameIdx = [];
+            STATE.rates.forEach((r, i) => { if (r.g === currentRateTab) sameIdx.push(i); });
+            const pos = sameIdx.indexOf(idx);
+            const targetPos = pos + dir;
+            if (pos < 0 || targetPos < 0 || targetPos >= sameIdx.length) return;
+            const swapIdx = sameIdx[targetPos];
+            const tmp = STATE.rates[idx];
+            STATE.rates[idx] = STATE.rates[swapIdx];
+            STATE.rates[swapIdx] = tmp;
+            persist();
+            renderRatesAdmin();
+        }
+
+        function changeRateStyleService(idx, newSvcId) {
+            if (!STATE.rates[idx] || !newSvcId || STATE.rates[idx].g === newSvcId) return;
+            STATE.rates[idx].g = newSvcId;
+            persist();
+            renderRatesAdmin();
+            toast('ย้ายหมวดหมู่สไตล์งานแล้ว');
+        }
+
         function addAddonData() {
             ensureServiceBuckets(STATE, getServiceById(currentRateTab));
             STATE.addons[currentRateTab].push({ id: 'a_' + Date.now(), name: 'รายการเสริมใหม่', price: '+200 ฿' });
@@ -14372,7 +14420,7 @@
                     <span>ตารางราคาเชื่อมต่อกับหน้าร้านและเครื่องคิดเลขโดยตรง (สูงสุด 5 คอลัมน์)</span>
                     <button type="button" class="btn btn-soft btn-xs" onclick="openSimulator('rates')">${uiIco('palette')} เปิดหน้าจำลอง</button>
                 </div>`;
-            $('#ratesEditorWrap').innerHTML = infoNote + (items.length ? items.map(({ r, idx }) => {
+            $('#ratesEditorWrap').innerHTML = infoNote + (items.length ? items.map(({ r, idx }, itemPos) => {
                 ensureRateTable(r, scaleLbl);
                 const cols = r.columns;
                 const colTypes = r.colTypes;
@@ -14381,7 +14429,11 @@
                 <div class="rate-edit-card">
                     <div class="panel-head">
                         <h3 id="rateCardTitle_${idx}">${esc(r.e)} ${esc(r.n)}</h3>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="deleteRateStyle(${idx})">${uiIco('trash')} ลบสไตล์</button>
+                        <div style="display:flex;gap:4px;align-items:center">
+                            <button type="button" class="btn btn-soft btn-xs" style="min-width:26px;padding:4px 6px${itemPos === 0 ? ';opacity:.35' : ''}" ${itemPos === 0 ? 'disabled' : ''} onclick="moveRateStyle(${idx}, -1)" title="เลื่อนขึ้น">↑</button>
+                            <button type="button" class="btn btn-soft btn-xs" style="min-width:26px;padding:4px 6px${itemPos === items.length - 1 ? ';opacity:.35' : ''}" ${itemPos === items.length - 1 ? 'disabled' : ''} onclick="moveRateStyle(${idx}, 1)" title="เลื่อนลง">↓</button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deleteRateStyle(${idx})">${uiIco('trash')} ลบสไตล์</button>
+                        </div>
                     </div>
                     <div class="form-grid">
                         <div class="field">
@@ -14392,6 +14444,12 @@
                             </div>
                         </div>
                         <div class="field"><label>คำอธิบาย</label><input class="inp" value="${esc(r.d)}" oninput="STATE.rates[${idx}].d=this.value;persist()"></div>
+                        <div class="field full">
+                            <label>หมวดหมู่ประเภทงาน</label>
+                            <select class="sel" onchange="changeRateStyleService(${idx}, this.value)">
+                                ${getServices().map(s => `<option value="${esc(s.id)}" ${s.id === r.g ? 'selected' : ''}>${esc((s.icon ? s.icon + ' ' : '') + s.name)}</option>`).join('')}
+                            </select>
+                        </div>
                         <div class="field full">
                             <label>รูปตัวอย่าง</label>
                             <div style="display:flex;gap:8px;align-items:center">
@@ -14595,13 +14653,101 @@
             toast('ลบผลงานแล้ว');
         }
 
+        function addGalCatAdmin() {
+            const inp = $('#newGalCatInput');
+            const name = (inp?.value || '').trim();
+            if (!name) return toast('กรุณาพิมพ์ชื่อหมวดหมู่ก่อนค่ะ');
+            const svc = getServiceById(currentGalTab);
+            if (!Array.isArray(svc.galleryCats) || !svc.galleryCats.length) svc.galleryCats = ['ทั่วไป'];
+            if (svc.galleryCats.includes(name)) return toast('มีหมวดหมู่นี้อยู่แล้วค่ะ');
+            svc.galleryCats.push(name);
+            if (inp) inp.value = '';
+            persist();
+            renderGalleryAdmin();
+            toast(`เพิ่มหมวดหมู่ "${name}" แล้ว`);
+        }
+
+        function renameGalCatAdmin(ci, rawName) {
+            const svc = getServiceById(currentGalTab);
+            if (!Array.isArray(svc.galleryCats) || !svc.galleryCats[ci]) return;
+            const oldName = svc.galleryCats[ci];
+            const newName = String(rawName || '').trim();
+            if (!newName || newName === oldName) {
+                renderGalleryAdmin();
+                return;
+            }
+            if (svc.galleryCats.some((c, i) => i !== ci && c === newName)) {
+                toast('มีหมวดหมู่ชื่อนี้อยู่แล้วค่ะ');
+                renderGalleryAdmin();
+                return;
+            }
+            svc.galleryCats[ci] = newName;
+            (STATE.gallery || []).forEach(g => {
+                if (g.mode === currentGalTab && normGalCat(g) === oldName) g.k = newName;
+            });
+            if (galAdminCat === oldName) galAdminCat = newName;
+            persist();
+            renderGalleryAdmin();
+            toast(`เปลี่ยนชื่อเป็น "${newName}" แล้ว`);
+        }
+
+        function moveGalCatAdmin(ci, dir) {
+            const svc = getServiceById(currentGalTab);
+            if (!Array.isArray(svc.galleryCats)) return;
+            const ni = ci + dir;
+            if (ni < 0 || ni >= svc.galleryCats.length) return;
+            const [item] = svc.galleryCats.splice(ci, 1);
+            svc.galleryCats.splice(ni, 0, item);
+            persist();
+            renderGalleryAdmin();
+        }
+
+        function deleteGalCatAdmin(ci) {
+            const svc = getServiceById(currentGalTab);
+            if (!Array.isArray(svc.galleryCats) || svc.galleryCats.length <= 1) {
+                toast('ต้องมีหมวดหมู่อย่างน้อย 1 หมวดค่ะ');
+                return;
+            }
+            const catName = svc.galleryCats[ci];
+            if (!catName) return;
+            const count = (STATE.gallery || []).filter(g => g.mode === currentGalTab && normGalCat(g) === catName).length;
+            const msg = count > 0
+                ? `ลบหมวดหมู่ "${catName}"? (ผลงาน ${count} ชิ้นในหมวดนี้จะถูกย้ายไปหมวดแรกอัตโนมัติ)`
+                : `ลบหมวดหมู่ "${catName}" ไหมคะ?`;
+            if (!confirm(msg)) return;
+            svc.galleryCats = svc.galleryCats.filter((_, i) => i !== ci);
+            const fallback = svc.galleryCats[0] || 'ทั่วไป';
+            (STATE.gallery || []).forEach(g => {
+                if (g.mode === currentGalTab && normGalCat(g) === catName) g.k = fallback;
+            });
+            if (galAdminCat === catName) galAdminCat = 'all';
+            persist();
+            renderGalleryAdmin();
+            toast(`ลบหมวดหมู่ "${catName}" แล้ว`);
+        }
+
         function renderGalleryAdmin() {
             ensureValidActiveMode();
             renderAdminServiceTabs('#galSeg', currentGalTab, 'setGalTab');
             populateGalCategories();
             const svc = getServiceById(currentGalTab);
-            const cats = Array.isArray(svc.galleryCats) && svc.galleryCats.length ? svc.galleryCats : ['ทั่วไป'];
+            if (!Array.isArray(svc.galleryCats) || !svc.galleryCats.length) svc.galleryCats = ['ทั่วไป'];
+            const cats = svc.galleryCats;
             if (galAdminCat !== 'all' && !cats.includes(galAdminCat)) galAdminCat = 'all';
+
+            if ($('#galCatManagerWrap')) {
+                $('#galCatManagerWrap').innerHTML = cats.map((c, ci) => {
+                    const cnt = (STATE.gallery || []).filter(g => g.mode === currentGalTab && normGalCat(g) === c).length;
+                    return `
+                    <div style="display:inline-flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid #d1e7f5;border-radius:10px;background:#f8fcff">
+                        <button type="button" class="btn btn-soft btn-xs" style="min-width:22px;padding:2px 4px${ci === 0 ? ';opacity:.35' : ''}" ${ci === 0 ? 'disabled' : ''} onclick="moveGalCatAdmin(${ci}, -1)" title="ย้ายซ้าย">←</button>
+                        <button type="button" class="btn btn-soft btn-xs" style="min-width:22px;padding:2px 4px${ci === cats.length - 1 ? ';opacity:.35' : ''}" ${ci === cats.length - 1 ? 'disabled' : ''} onclick="moveGalCatAdmin(${ci}, 1)" title="ย้ายขวา">→</button>
+                        <input class="inp" value="${esc(c)}" onchange="renameGalCatAdmin(${ci}, this.value)" style="width:110px;padding:3px 6px;font-size:12px" title="แก้ชื่อหมวดหมู่">
+                        <span style="font-size:10.5px;font-weight:700;color:#6f8a9c;padding:0 3px">${cnt}</span>
+                        <button type="button" class="btn btn-danger btn-xs" style="min-width:22px;padding:2px 5px${cats.length <= 1 ? ';opacity:.35' : ''}" ${cats.length <= 1 ? 'disabled' : ''} onclick="deleteGalCatAdmin(${ci})" title="${cats.length <= 1 ? 'ต้องมีหมวดหมู่อย่างน้อย 1 หมวด' : 'ลบหมวดหมู่'}">✕</button>
+                    </div>`;
+                }).join('');
+            }
 
             if ($('#galAdminCatFilter')) {
                 $('#galAdminCatFilter').innerHTML = `
