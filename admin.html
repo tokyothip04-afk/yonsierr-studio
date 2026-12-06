@@ -9101,6 +9101,16 @@
             return r.addons;
         }
 
+        function getRateWidgets(r, fallbackMode) {
+            if (!r) return [];
+            if (!Array.isArray(r.widgets)) {
+                const modeKey = r.g || fallbackMode || 'draw';
+                const legacy = (STATE.ratesLayout && Array.isArray(STATE.ratesLayout[modeKey])) ? STATE.ratesLayout[modeKey] : [];
+                r.widgets = clone(legacy);
+            }
+            return r.widgets;
+        }
+
         function scheduleCloudPush() {
             if (!cloudMode || !cloudAuthed) return;
             clearTimeout(cloudPushTimer);
@@ -9911,6 +9921,9 @@
                 return STATE.tosLayout[k];
             }
             if (bPage === 'rates') {
+                const modeRates = (STATE.rates || []).filter(r => r.g === bMode);
+                const curRate = modeRates.find(r => r.id === bSelectedRateId) || modeRates[0];
+                if (curRate) return getRateWidgets(curRate, bMode);
                 ensureServiceBuckets(STATE, getServiceById(bMode));
                 return STATE.ratesLayout[bMode];
             }
@@ -12793,20 +12806,19 @@
             if (!commList.some(s => s.id === bMode)) bMode = commList[0].id;
             const svc = getServiceById(bMode);
             ensureServiceBuckets(STATE, svc);
-            const rateBlocks = STATE.ratesLayout[bMode] || [];
             const rateMetaMap = getRatesWidgetMetaMap();
-            const hasVisibleBlocks = rateBlocks.some(b => !bPreview || !b.hidden);
-            const extraBlocksHtml = `
-                ${(hasVisibleBlocks || !bPreview) ? `<div style="margin-top:12px">
-                    ${hasVisibleBlocks ? renderBlockCanvasHtml(rateBlocks, rateMetaMap) : ''}
-                    ${!bPreview ? `<div class="vb-edit-only" style="margin-top:8px;display:flex;justify-content:center">
-                        <button type="button" class="vb-ico on" onclick="openWidgetPicker()">${uiIco('plus')} เพิ่มกล่องในหน้า Rates</button>
-                    </div>` : ''}
-                </div>` : ''}
-                ${renderActiveBlockSheet(rateBlocks, rateMetaMap)}`;
-
             const modeRates = STATE.rates.map((r, realIdx) => ({ r, realIdx })).filter(x => x.r.g === bMode);
             if (!modeRates.length) {
+                const fallbackBlocks = STATE.ratesLayout[bMode] || [];
+                const hasFallback = fallbackBlocks.some(b => !bPreview || !b.hidden);
+                const fallbackExtraHtml = `
+                    ${(hasFallback || !bPreview) ? `<div style="margin-top:12px">
+                        ${hasFallback ? renderBlockCanvasHtml(fallbackBlocks, rateMetaMap) : ''}
+                        ${!bPreview ? `<div class="vb-edit-only" style="margin-top:8px;display:flex;justify-content:center">
+                            <button type="button" class="vb-ico on" onclick="openWidgetPicker()">${uiIco('plus')} เพิ่มกล่องในหน้า Rates</button>
+                        </div>` : ''}
+                    </div>` : ''}
+                    ${renderActiveBlockSheet(fallbackBlocks, rateMetaMap)}`;
                 return `
                     <div class="sf-pages">
                         ${commSubNavHtml('rates')}
@@ -12820,13 +12832,23 @@
                             </div>
                         </div>
                         <div class="sf-panel"><p>ยังไม่มีสไตล์งานในหมวด ${esc(svc.name)}</p></div>
-                        ${extraBlocksHtml}
+                        ${fallbackExtraHtml}
                         </div></div>
                     </div>`;
             }
             if (!modeRates.some(x => x.r.id === bSelectedRateId)) bSelectedRateId = modeRates[0].r.id;
             const cur = modeRates.find(x => x.r.id === bSelectedRateId) || modeRates[0];
             const r = cur.r;
+            const rateBlocks = getRateWidgets(r, bMode);
+            const hasVisibleBlocks = rateBlocks.some(b => !bPreview || !b.hidden);
+            const extraBlocksHtml = `
+                ${(hasVisibleBlocks || !bPreview) ? `<div style="margin-top:12px">
+                    ${hasVisibleBlocks ? renderBlockCanvasHtml(rateBlocks, rateMetaMap) : ''}
+                    ${!bPreview ? `<div class="vb-edit-only" style="margin-top:8px;display:flex;justify-content:center">
+                        <button type="button" class="vb-ico on" onclick="openWidgetPicker()">${uiIco('plus')} เพิ่มกล่องในสไตล์ ${esc(r.n)}</button>
+                    </div>` : ''}
+                </div>` : ''}
+                ${renderActiveBlockSheet(rateBlocks, rateMetaMap)}`;
             const addons = getRateAddons(r, bMode);
             const sub = svc.rateSub || '';
             const scaleLbl = svc.scaleLabel || 'สเกล';
@@ -14337,7 +14359,8 @@
                 colTypes: ['label', 'price'],
                 rows: [[`${scaleLbl} 1`, '500']],
                 scales: [{ s: `${scaleLbl} 1`, base: 500 }],
-                addons: []
+                addons: [],
+                widgets: []
             });
             persist();
             renderRatesAdmin();
