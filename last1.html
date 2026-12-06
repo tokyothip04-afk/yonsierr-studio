@@ -2106,25 +2106,29 @@
             box-shadow: 0 2px 6px rgba(174, 227, 100, .16);
         }
         .sf-art-strip {
-            overflow: hidden;
+            overflow-x: auto;
+            overflow-y: hidden;
             padding: 4px 0;
         }
         .sf-art-track {
             display: flex;
             gap: 10px;
             width: max-content;
-            animation: sfGlide 26s linear infinite;
+            animation: none;
+        }
+        .sf-art-track.is-gliding {
+            animation: sfGlideBounce 26s ease-in-out infinite alternate;
         }
         .sf-art-strip:hover .sf-art-track {
             animation-play-state: paused;
         }
-        @keyframes sfGlide {
-            from {
+        @keyframes sfGlideBounce {
+            0%, 8% {
                 transform: translateX(0);
             }
 
-            to {
-                transform: translateX(-50%);
+            92%, 100% {
+                transform: translateX(var(--art-shift, 0px));
             }
         }
         .sf-art {
@@ -5386,7 +5390,7 @@
             // Data-bound widgets (pull live from saved State)
             if (b.type === 'artstrip') {
                 const isCustom = b.source === 'custom';
-                const pickedIds = Array.isArray(b.artIds) ? b.artIds : [];
+                const pickedIds = Array.isArray(b.artIds) ? [...new Set(b.artIds)] : [];
                 const activeGalIds = new Set(getGalleryServices().map(s => s.id));
                 const arts = isCustom
                     ? pickedIds.map(id => STATE.gallery.find(g => g.id === id)).filter(Boolean)
@@ -5405,7 +5409,7 @@
                             <button type="button" class="sf-chip sf-chip-link" onclick="setBuilderPage('gallery')">${esc(chipTxt)}</button>
                         </div>
                         ${arts.length
-                        ? `<div class="sf-art-strip" data-no-page-swipe="true" style="${spd === 0 ? 'overflow-x:auto' : ''}"><div class="sf-art-track" style="${spd === 0 ? 'animation:none' : `animation-duration:${spd}s`}">${spd === 0 ? cards : cards + cards}</div></div>`
+                        ? `<div class="sf-art-strip" data-no-page-swipe="true" data-art-speed="${spd}"><div class="sf-art-track" style="animation-duration:${spd || 26}s">${cards}</div></div>`
                         : `<p style="text-align:center;padding:12px 0">ยังไม่ได้เลือกผลงาน — แตะปุ่ม ⚙️ มุมขวาบนของกล่องเพื่อเลือกงานที่จะแสดง</p>`}
                     </article>`;
             }
@@ -6733,7 +6737,27 @@
                 blk.style.gridRowEnd = 'span ' + span;
             }
         }
+        function syncArtStripMotion() {
+            const pane = $('#sfPagePane') || document;
+            pane.querySelectorAll('.sf-art-strip').forEach(strip => {
+                const track = strip.querySelector('.sf-art-track');
+                if (!track) return;
+                const spd = Number(strip.dataset.artSpeed || 0);
+                const overflowPx = Math.ceil(track.scrollWidth - strip.clientWidth);
+                if (spd > 0 && overflowPx > 12) {
+                    track.style.setProperty('--art-shift', `-${overflowPx}px`);
+                    track.style.animationDuration = spd + 's';
+                    track.classList.add('is-gliding');
+                    strip.style.overflowX = 'hidden';
+                } else {
+                    track.classList.remove('is-gliding');
+                    track.style.removeProperty('--art-shift');
+                    strip.style.overflowX = overflowPx > 2 ? 'auto' : 'hidden';
+                }
+            });
+        }
         function layoutBentoMasonry() {
+            syncArtStripMotion();
             const zone = $('#sfPagePane #vbDropZone') || $('#vbDropZone');
             if (!zone) return;
             const blocks = Array.from(zone.querySelectorAll('.vb-block'));
@@ -6742,6 +6766,7 @@
                 if (!vbMasonryRO) {
                     vbMasonryRO = new ResizeObserver(entries => {
                         entries.forEach(en => updateBlockMasonrySpan(en.target));
+                        syncArtStripMotion();
                     });
                 } else {
                     vbMasonryRO.disconnect();
