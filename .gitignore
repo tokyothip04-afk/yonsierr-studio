@@ -1,0 +1,6 @@
+# Drafts & local backups (keep repo clean for Cloudflare Pages deploy)
+draf*.html
+mix*.html
+edit1*.html
+.DS_Store
+Thumbs.db
