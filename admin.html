@@ -8043,8 +8043,8 @@
                             onclick="resetGalForm()">ยกเลิกแก้ไข</button>
                     </div>
                     <div class="form-grid">
-                        <div class="field"><label>ชื่อผลงาน</label><input class="inp" id="galTitle"
-                                placeholder="เช่น Freesia Girl"></div>
+                        <div class="field"><label>ชื่อผลงาน (ไม่บังคับ)</label><input class="inp" id="galTitle"
+                                placeholder="เว้นว่างได้..."></div>
                         <div class="field"><label>หมวดหมู่</label><select class="sel" id="galCat"></select></div>
                         <div class="field"><label>Emoji แทนภาพ (กรณีไม่มีรูป)</label><input class="inp" id="galEmo"
                                 value="🌼"></div>
@@ -12140,7 +12140,6 @@
                 const cards = arts.map(a => `
                     <div class="sf-art" style="background:${a.g}">
                         ${a.img ? `<img src="${esc(a.img)}" alt="${esc(a.t)}">` : `<span>${esc(a.e)}</span>`}
-                        <span class="cap">${esc(a.t)}</span>
                     </div>`).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -13420,7 +13419,7 @@
         }
 
         function saveGalItemFromModal() {
-            const title = ($('#sfGalEdTitle')?.value || '').trim() || 'ผลงานใหม่';
+            const title = ($('#sfGalEdTitle')?.value || '').trim();
             const desc = ($('#sfGalEdDesc')?.value || '').trim();
             const cat = $('#sfGalEdCat')?.value || getGalleryCats(bMode)[0];
             const img = ($('#sfGalEdImg')?.value || '').trim();
@@ -13598,7 +13597,6 @@
                                     </div>` : ''}
                                 ${g.badge ? `<span class="play-badge">${esc(g.badge)}</span>` : ''}
                                 ${hasImg ? (isVideoUrl(g.img) ? `<video src="${esc(g.img)}" autoplay loop muted playsinline style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}">`) : `<span>${esc(g.e)}</span>`}
-                                <span class="cap">${esc(g.t)}</span>
                             </div>`;
             }).join('')}
                     </div>
@@ -13618,7 +13616,8 @@
                     ? `<video src="${esc(a.img)}" controls autoplay loop playsinline style="width:100%;max-height:68vh;border-radius:var(--sf-radius)"></video>`
                     : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`)
                 : `<span>${esc(a.e)}</span>`;
-            $('#sfLbTitle').textContent = a.t;
+            const lbTitle = $('#sfLbTitle');
+            if (lbTitle) { lbTitle.textContent = ''; lbTitle.style.display = 'none'; }
             $('#sfLbDesc').textContent = a.d ? `${a.d} · #${normGalCat(a)}` : `#${normGalCat(a)}`;
             $('#sfLightbox').classList.add('open');
         }
@@ -14669,7 +14668,6 @@
 
         function saveGalItem() {
             const t = $('#galTitle').value.trim();
-            if (!t) return toast('กรุณาใส่ชื่อผลงานก่อนนะคะ');
             const badgeVal = currentGalTab === 'anim' ? $('#galBadge').value.trim() : '';
             const item = {
                 id: editingGalId || Date.now(), mode: currentGalTab, t,
@@ -14694,9 +14692,9 @@
             const item = STATE.gallery.find(x => x.id === id);
             if (!item) return;
             editingGalId = id;
-            $('#galFormTitle').textContent = 'แก้ไขผลงาน: ' + item.t;
+            $('#galFormTitle').textContent = 'แก้ไขผลงาน: ' + (item.t || ('#' + normGalCat(item)));
             $('#galCancelEdit').style.display = 'inline-flex';
-            $('#galTitle').value = item.t;
+            $('#galTitle').value = item.t || '';
             $('#galCat').value = normGalCat(item);
             $('#galEmo').value = item.e || '✨';
             $('#galImg').value = item.img || '';
@@ -14847,7 +14845,7 @@
                         ${g.img ? (isVid ? `<video src="${esc(g.img)}" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}">`) : esc(g.e)}
                     </div>
                     <div class="art-body">
-                        <h4>${esc(g.t)}</h4>
+                        <h4>${esc(g.t || ('#' + normGalCat(g)))}</h4>
                         <p>${esc(g.d || 'ไม่มีคำอธิบาย')}</p>
                         <div style="display:flex;gap:6px">
                             <button type="button" class="btn btn-sky btn-sm" style="flex:1" onclick="editGalItem(${g.id})">แก้ไข</button>

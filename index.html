@@ -5400,7 +5400,6 @@
                 const cards = arts.map(a => `
                     <div class="sf-art" style="background:${a.g}">
                         ${a.img ? `<img src="${esc(a.img)}" alt="${esc(a.t)}">` : `<span>${esc(a.e)}</span>`}
-                        <span class="cap">${esc(a.t)}</span>
                     </div>`).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -6568,7 +6567,6 @@
                                     </div>` : ''}
                                 ${g.badge ? `<span class="play-badge">${esc(g.badge)}</span>` : ''}
                                 ${hasImg ? (isVideoUrl(g.img) ? `<video src="${esc(g.img)}" autoplay loop muted playsinline style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}">`) : `<span>${esc(g.e)}</span>`}
-                                <span class="cap">${esc(g.t)}</span>
                             </div>`;
             }).join('')}
                     </div>
@@ -6588,7 +6586,8 @@
                     ? `<video src="${esc(a.img)}" controls autoplay loop playsinline style="width:100%;max-height:68vh;border-radius:var(--sf-radius)"></video>`
                     : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`)
                 : `<span>${esc(a.e)}</span>`;
-            $('#sfLbTitle').textContent = a.t;
+            const lbTitle = $('#sfLbTitle');
+            if (lbTitle) { lbTitle.textContent = ''; lbTitle.style.display = 'none'; }
             $('#sfLbDesc').textContent = a.d ? `${a.d} · #${normGalCat(a)}` : `#${normGalCat(a)}`;
             $('#sfLightbox').classList.add('open');
         }
