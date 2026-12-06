@@ -4092,6 +4092,16 @@
             return m;
         }
 
+        function getRateAddons(r, fallbackMode) {
+            if (!r) return [];
+            if (!Array.isArray(r.addons)) {
+                const modeKey = r.g || fallbackMode || 'draw';
+                const legacy = (STATE.addons && Array.isArray(STATE.addons[modeKey])) ? STATE.addons[modeKey] : [];
+                r.addons = clone(legacy);
+            }
+            return r.addons;
+        }
+
         function scheduleCloudPush() {
             if (!cloudMode || !cloudAuthed) return;
             clearTimeout(cloudPushTimer);
@@ -5893,7 +5903,7 @@
             if (!modeRates.some(x => x.r.id === bSelectedRateId)) bSelectedRateId = modeRates[0].r.id;
             const cur = modeRates.find(x => x.r.id === bSelectedRateId) || modeRates[0];
             const r = cur.r;
-            const addons = STATE.addons[bMode] || [];
+            const addons = getRateAddons(r, bMode);
             const sub = svc.rateSub || '';
             const scaleLbl = svc.scaleLabel || 'สเกล';
             ensureRateTable(r, scaleLbl);
@@ -5997,7 +6007,7 @@
                     </article>
 
                     <article class="sf-panel">
-                        <div class="sf-panel-tag"><span>${uiIco('plus')} add-ons (${esc(svc.name)})</span></div>
+                        <div class="sf-panel-tag"><span>${uiIco('plus')} add-ons (${esc(r.n)})</span></div>
                         <div id="sfAddonList">
                             ${addons.length ? addons.map((ad, aIdx) => `
                                 <div class="sf-rate-row sf-drag-item" data-addon-idx="${aIdx}" draggable="false">
@@ -6152,7 +6162,7 @@
                 }
             }
 
-            const addons = STATE.addons[bMode] || [];
+            const addons = getRateAddons(r, bMode);
             const addonsWrap = $('#sfCalcAddonsWrap');
             if (addonsWrap) {
                 const visibleAddons = addons.filter(ad => !isAddonOverlappingExtra(ad.name, tableExtraCols));

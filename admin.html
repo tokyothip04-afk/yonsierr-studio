@@ -7998,15 +7998,6 @@
                 </div>
 
                 <div id="ratesEditorWrap"></div>
-
-                <div class="panel">
-                    <div class="panel-head">
-                        <h3>รายการบวกเพิ่ม (Add-ons)</h3>
-                        <button type="button" class="btn btn-lime btn-sm" onclick="addAddonData()">+ เพิ่ม
-                            Add-on</button>
-                    </div>
-                    <div id="addonsEditorWrap"></div>
-                </div>
             </section>
 
             <!-- 6. DATA PAGE: GALLERY -->
@@ -9098,6 +9089,16 @@
             m.addons = Object.assign(clone(DEFAULT_DATA.addons), parsed.addons || {});
             ensureServices(m);
             return m;
+        }
+
+        function getRateAddons(r, fallbackMode) {
+            if (!r) return [];
+            if (!Array.isArray(r.addons)) {
+                const modeKey = r.g || fallbackMode || 'draw';
+                const legacy = (STATE.addons && Array.isArray(STATE.addons[modeKey])) ? STATE.addons[modeKey] : [];
+                r.addons = clone(legacy);
+            }
+            return r.addons;
         }
 
         function scheduleCloudPush() {
@@ -12826,7 +12827,7 @@
             if (!modeRates.some(x => x.r.id === bSelectedRateId)) bSelectedRateId = modeRates[0].r.id;
             const cur = modeRates.find(x => x.r.id === bSelectedRateId) || modeRates[0];
             const r = cur.r;
-            const addons = STATE.addons[bMode] || [];
+            const addons = getRateAddons(r, bMode);
             const sub = svc.rateSub || '';
             const scaleLbl = svc.scaleLabel || 'สเกล';
             ensureRateTable(r, scaleLbl);
@@ -12930,7 +12931,7 @@
                     </article>
 
                     <article class="sf-panel">
-                        <div class="sf-panel-tag"><span>${uiIco('plus')} add-ons (${esc(svc.name)})</span></div>
+                        <div class="sf-panel-tag"><span>${uiIco('plus')} add-ons (${esc(r.n)})</span></div>
                         <div id="sfAddonList">
                             ${addons.length ? addons.map((ad, aIdx) => `
                                 <div class="sf-rate-row sf-drag-item" data-addon-idx="${aIdx}" draggable="false">
@@ -13085,7 +13086,7 @@
                 }
             }
 
-            const addons = STATE.addons[bMode] || [];
+            const addons = getRateAddons(r, bMode);
             const addonsWrap = $('#sfCalcAddonsWrap');
             if (addonsWrap) {
                 const visibleAddons = addons.filter(ad => !isAddonOverlappingExtra(ad.name, tableExtraCols));
@@ -13898,7 +13899,10 @@
                     const [m] = STATE.rates.splice(s, 1); STATE.rates.splice(t, 0, m);
                 });
                 bindSortableItems('#sfAddonList', '.sf-drag-item', el => Number(el.dataset.addonIdx), (s, t) => {
-                    const [m] = STATE.addons[bMode].splice(s, 1); STATE.addons[bMode].splice(t, 0, m);
+                    const curRate = STATE.rates.find(x => x.id === bSelectedRateId) || STATE.rates.find(x => x.g === bMode);
+                    if (!curRate) return;
+                    const list = getRateAddons(curRate, bMode);
+                    const [m] = list.splice(s, 1); list.splice(t, 0, m);
                 }, true);
                 bindSortableItems('#sfGalGrid', '.sf-gal-card', el => Number(el.dataset.galIdx), (s, t) => {
                     const [m] = STATE.gallery.splice(s, 1); STATE.gallery.splice(t, 0, m);
@@ -14332,7 +14336,8 @@
                 columns: [scaleLbl, 'ราคา'],
                 colTypes: ['label', 'price'],
                 rows: [[`${scaleLbl} 1`, '500']],
-                scales: [{ s: `${scaleLbl} 1`, base: 500 }]
+                scales: [{ s: `${scaleLbl} 1`, base: 500 }],
+                addons: []
             });
             persist();
             renderRatesAdmin();
@@ -14393,16 +14398,32 @@
             toast('ย้ายหมวดหมู่สไตล์งานแล้ว');
         }
 
-        function addAddonData() {
-            ensureServiceBuckets(STATE, getServiceById(currentRateTab));
-            STATE.addons[currentRateTab].push({ id: 'a_' + Date.now(), name: 'รายการเสริมใหม่', price: '+200 ฿' });
+        function addRateAddon(rateIdx) {
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            const list = getRateAddons(r, currentRateTab);
+            list.push({ id: 'a_' + Date.now(), name: 'รายการเสริมใหม่', price: '+200 ฿' });
             persist();
             renderRatesAdmin();
         }
 
-        function deleteAddonData(aIdx) {
+        function deleteRateAddon(rateIdx, aIdx) {
             if (!confirm('ลบ Add-on นี้ไหมคะ?')) return;
-            (STATE.addons[currentRateTab] || []).splice(aIdx, 1);
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            getRateAddons(r, currentRateTab).splice(aIdx, 1);
+            persist();
+            renderRatesAdmin();
+        }
+
+        function moveRateAddon(rateIdx, aIdx, dir) {
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            const list = getRateAddons(r, currentRateTab);
+            const ni = aIdx + dir;
+            if (ni < 0 || ni >= list.length) return;
+            const [item] = list.splice(aIdx, 1);
+            list.splice(ni, 0, item);
             persist();
             renderRatesAdmin();
         }
@@ -14517,16 +14538,27 @@
                             </table>
                         </div>
                     </div>
+
+                    ${(() => {
+                        const rAddons = getRateAddons(r, currentRateTab);
+                        return `
+                        <div class="rate-admin-section">
+                            <div class="rate-admin-subhead">
+                                <strong>รายการบวกเพิ่ม Add-ons (${rAddons.length})</strong>
+                                <button type="button" class="btn btn-lime btn-xs" onclick="addRateAddon(${idx})">+ เพิ่ม Add-on</button>
+                            </div>
+                            ${rAddons.length ? rAddons.map((ad, aIdx) => `
+                                <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+                                    <button type="button" class="btn btn-soft btn-xs" style="min-width:24px;padding:3px 5px${aIdx === 0 ? ';opacity:.35' : ''}" ${aIdx === 0 ? 'disabled' : ''} onclick="moveRateAddon(${idx}, ${aIdx}, -1)" title="ขึ้น">↑</button>
+                                    <button type="button" class="btn btn-soft btn-xs" style="min-width:24px;padding:3px 5px${aIdx === rAddons.length - 1 ? ';opacity:.35' : ''}" ${aIdx === rAddons.length - 1 ? 'disabled' : ''} onclick="moveRateAddon(${idx}, ${aIdx}, 1)" title="ลง">↓</button>
+                                    <input class="inp" style="flex:1;min-width:0" value="${esc(ad.name)}" placeholder="ชื่อ Add-on" oninput="getRateAddons(STATE.rates[${idx}], currentRateTab)[${aIdx}].name=this.value;persist()">
+                                    <input class="inp" style="width:96px;flex:0 0 96px" value="${esc(ad.price)}" placeholder="+300 ฿ / +50%" oninput="getRateAddons(STATE.rates[${idx}], currentRateTab)[${aIdx}].price=this.value;persist()">
+                                    <button type="button" class="btn btn-danger btn-xs" style="min-width:26px;padding:4px 6px" onclick="deleteRateAddon(${idx}, ${aIdx})" title="ลบ Add-on">${uiIco('trash')}</button>
+                                </div>`).join('') : '<div class="admin-empty" style="padding:8px">ยังไม่มี Add-on สำหรับสไตล์นี้</div>'}
+                        </div>`;
+                    })()}
                 </div>`;
             }).join('') : '<div class="admin-empty" style="margin-bottom:12px">ยังไม่มีสไตล์งานในหมวดนี้</div>');
-
-            const addons = STATE.addons[currentRateTab] || [];
-            $('#addonsEditorWrap').innerHTML = addons.length ? addons.map((ad, aIdx) => `
-                <div class="rate-scale-row">
-                    <input class="inp" value="${esc(ad.name)}" placeholder="ชื่อ Add-on" oninput="STATE.addons['${esc(currentRateTab)}'][${aIdx}].name=this.value;persist()">
-                    <input class="inp" value="${esc(ad.price)}" placeholder="+300 ฿ / +50%" oninput="STATE.addons['${esc(currentRateTab)}'][${aIdx}].price=this.value;persist()">
-                    <button type="button" class="btn btn-danger btn-sm" style="padding:5px 0" onclick="deleteAddonData(${aIdx})">${uiIco('trash')}</button>
-                </div>`).join('') : '<div class="admin-empty">ยังไม่มีรายการ Add-on</div>';
         }
 
         /* ================= 6. DATA PAGE: GALLERY ================= */
