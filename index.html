@@ -4262,6 +4262,7 @@
         let cloudSyncListenersBound = false;
         let cloudHydratingFull = false;
         let cloudFullHydratePromise = null;
+        let lastPullWasLite = false;
         const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('yonsierr_state_sync') : null;
 
         function mergeLoadedState(parsed) {
@@ -4892,6 +4893,7 @@
             cloudMode = true;
             if (data.updatedAt) lastCloudUpdatedAt = data.updatedAt;
             const isLiteResp = Boolean(data.isLite);
+            lastPullWasLite = isLiteResp;
             if (data.hasData && data.state) {
                 STATE = mergeLoadedState(data.state);
                 if (!isLiteResp) {
@@ -4972,7 +4974,7 @@
         function startCloudAutoSync(isAdminMode = false) {
             cloudSyncIsAdmin = Boolean(isAdminMode);
             if (cloudSyncTimer) clearInterval(cloudSyncTimer);
-            cloudSyncTimer = setInterval(() => checkCloudUpdates(cloudSyncIsAdmin), 5000);
+            cloudSyncTimer = setInterval(() => checkCloudUpdates(cloudSyncIsAdmin), cloudSyncIsAdmin ? 15000 : 30000);
             if (!cloudSyncListenersBound) {
                 cloudSyncListenersBound = true;
                 document.addEventListener('visibilitychange', () => {
@@ -5125,7 +5127,7 @@
                         const pulledLite = await pullCloudState(false, { lite: true }).catch(() => false);
                         if (pulledLite) {
                             startCloudAutoSync(false);
-                            setTimeout(() => hydrateFullPublicStateInBackground(), 50);
+                            if (lastPullWasLite) setTimeout(() => hydrateFullPublicStateInBackground(), 50);
                             return;
                         }
                     }
@@ -5750,6 +5752,68 @@
             winEl.addEventListener('touchcancel', endSfSwipe, { passive: true });
         })();
 
+        let sfVideoIO = null;
+        let sfVideoBootTimer = null;
+
+        function releaseMediaElements(root) {
+            if (!root || !root.querySelectorAll) return;
+            root.querySelectorAll('video').forEach(v => {
+                try {
+                    v.pause();
+                    v.removeAttribute('src');
+                    v.load();
+                } catch (_) {}
+            });
+        }
+
+        function updateVisibleAutoVideos() {
+            const win = $('#sfWindow');
+            if (!win) return;
+            if ($('#sfLightbox')?.classList.contains('open')) {
+                win.querySelectorAll('video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
+                return;
+            }
+            const vids = Array.from(win.querySelectorAll('video.sf-auto-vid'));
+            let playing = 0;
+            vids.forEach(v => {
+                const vis = v.dataset.sfVis === '1';
+                if (vis && playing < 2) {
+                    playing++;
+                    if (v.paused) {
+                        const p = v.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                } else if (!v.paused) {
+                    try { v.pause(); } catch (_) {}
+                }
+            });
+        }
+
+        function syncSfAutoVideos() {
+            const win = $('#sfWindow');
+            if (!win) return;
+            const vids = Array.from(win.querySelectorAll('video.sf-auto-vid'));
+            if (sfVideoIO) sfVideoIO.disconnect();
+            if (!vids.length) return;
+            if (typeof IntersectionObserver !== 'undefined') {
+                if (!sfVideoIO) {
+                    sfVideoIO = new IntersectionObserver(entries => {
+                        entries.forEach(en => {
+                            en.target.dataset.sfVis = en.isIntersecting ? '1' : '0';
+                        });
+                        updateVisibleAutoVideos();
+                    }, { threshold: 0.1 });
+                }
+                vids.forEach(v => {
+                    v.dataset.sfVis = '0';
+                    sfVideoIO.observe(v);
+                });
+            } else {
+                vids.forEach((v, idx) => { v.dataset.sfVis = idx < 2 ? '1' : '0'; });
+                updateVisibleAutoVideos();
+            }
+        }
+
         function renderStorefrontCanvas() {
             const win = $('#sfWindow');
             const overlay = $('#simOverlay');
@@ -5833,13 +5897,22 @@
             const footHtml = `${footContactsHtml}<p class="sf-foot">✦ yonsierr.art · © 2026 yonsierr ✦</p>`;
             const enterCls = bPageAnimDir === 'next' ? 'sf-enter-next' : (bPageAnimDir === 'prev' ? 'sf-enter-prev' : '');
             const exitCls = bPageAnimDir === 'next' ? 'sf-exit-next' : (bPageAnimDir === 'prev' ? 'sf-exit-prev' : '');
-            const safeExitHtml = bPendingExitHtml ? bPendingExitHtml.replace(/\s+id=(?:"[^"]*"|'[^']*')/gi, '') : '';
+            const safeExitHtml = bPendingExitHtml
+                ? bPendingExitHtml
+                    .replace(/\s+id=(?:"[^"]*"|'[^']*')/gi, '')
+                    .replace(/<video\b[\s\S]*?<\/video>/gi, '<div style="width:100%;height:100%;background:rgba(158,202,230,.2)"></div>')
+                : '';
             const ghostHtml = (safeExitHtml && exitCls) ? `<div class="sf-page-ghost ${exitCls}" id="sfPageGhost" aria-hidden="true">${safeExitHtml}</div>` : '';
             const subDir = bSubAnimDir;
             bPageAnimDir = '';
             bSubAnimDir = '';
             bPendingExitHtml = '';
             clearTimeout(sfGhostTimer);
+            clearTimeout(sfVideoBootTimer);
+            if (sfVideoIO) sfVideoIO.disconnect();
+            if (typeof galMasonryRO !== 'undefined' && galMasonryRO) galMasonryRO.disconnect();
+            if (typeof vbMasonryRO !== 'undefined' && vbMasonryRO) vbMasonryRO.disconnect();
+            releaseMediaElements(win);
             win.innerHTML = `${topHtml}<div class="sf-page-stage">${ghostHtml}<div class="sf-page-pane ${enterCls}" id="sfPagePane">${bodyHtml}${footHtml}</div></div>`;
             if (ghostHtml) {
                 sfGhostTimer = setTimeout(() => { $('#sfPageGhost')?.remove(); layoutBentoMasonry(); }, 270);
@@ -5870,6 +5943,7 @@
             setupDragDrop();
             layoutBentoMasonry();
             requestAnimationFrame(() => layoutBentoMasonry());
+            sfVideoBootTimer = setTimeout(() => syncSfAutoVideos(), bPage === 'home' ? 350 : 80);
             if (bPage === 'calc') calcSf();
         }
 
@@ -6181,7 +6255,7 @@
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
                 const cards = arts.map(a => `
                     <div class="sf-art" style="background:${a.g}">
-                        ${a.img ? (isVideoUrl(a.img) ? `<video src="${esc(a.img)}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>` : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`) : `<span>${esc(a.e)}</span>`}
+                        ${a.img ? (isVideoUrl(a.img) ? `<video class="sf-auto-vid" src="${esc(a.img)}#t=0.001" preload="metadata" loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>` : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`) : `<span>${esc(a.e)}</span>`}
                     </div>`).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -6429,7 +6503,7 @@
                     ${bannerLinkPop}
                     <div class="sf-banner ${isSingleBanner ? 'is-single' : 'is-center-mode'}" data-no-page-swipe="true">
                         <div class="sf-slides" id="sfSlides" style="transform:translateX(-${bSlideIdx * 100}%)">
-                            ${renderBanners.map((bn, idx) => `<div class="sf-slide ${getSlideSlotClass(idx, bSlideIdx, renderBanners.length)}" ${(bPreview && bn.linkTarget) ? 'style="cursor:pointer"' : ''} onclick="onClickSfSlide(${idx})"><img src="${esc(bn.img)}" alt="${esc(bn.cap)}"></div>`).join('')}
+                            ${renderBanners.map((bn, idx) => `<div class="sf-slide ${getSlideSlotClass(idx, bSlideIdx, renderBanners.length)}" ${(bPreview && bn.linkTarget) ? 'style="cursor:pointer"' : ''} onclick="onClickSfSlide(${idx})"><img src="${esc(bn.img)}" alt="${esc(bn.cap)}" fetchpriority="high" decoding="async"></div>`).join('')}
                         </div>
                         <div class="sf-banner-dots" id="sfBannerDots">
                             ${h.banners.map((_, i) => `<i class="${i === dotActive ? 'on' : ''}" onclick="setSfSlide(${i})"></i>`).join('')}
@@ -7359,7 +7433,7 @@
                                     </div>` : ''}
                                 ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
                                 ${g.badge ? `<span class="play-badge">${esc(g.badge)}</span>` : ''}
-                                ${hasImg ? (isVideoUrl(g.img) ? `<video src="${esc(g.img)}" autoplay loop muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
+                                ${hasImg ? (isVideoUrl(g.img) ? `<video class="sf-auto-vid" src="${esc(g.img)}#t=0.001" preload="metadata" loop muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -7373,7 +7447,9 @@
             sfLbRealIdx = realIdx;
             const a = STATE.gallery[realIdx];
             if (!a) return;
+            $('#sfWindow')?.querySelectorAll('video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
             const art = $('#sfLbArt');
+            releaseMediaElements(art);
             art.style.background = a.g;
             art.innerHTML = a.img
                 ? (isVideoUrl(a.img)
@@ -7394,10 +7470,13 @@
         function closeSfLb() {
             $('#sfLightbox').classList.remove('open');
             const art = $('#sfLbArt');
+            releaseMediaElements(art);
             if (art) art.innerHTML = '';
             if (window._pendingFullGalRerender && typeof renderBuilder === 'function') {
                 window._pendingFullGalRerender = false;
                 renderBuilder();
+            } else {
+                updateVisibleAutoVideos();
             }
         }
         function stepSfLb(d) {
@@ -7555,6 +7634,14 @@
                 }
             });
         }
+        let artStripRaf = 0;
+        function scheduleSyncArtStripMotion() {
+            if (artStripRaf) return;
+            artStripRaf = requestAnimationFrame(() => {
+                artStripRaf = 0;
+                syncArtStripMotion();
+            });
+        }
         let galMasonryRO = null;
         function updateGalCardSpan(card) {
             if (!card) return;
@@ -7582,7 +7669,7 @@
             }
         }
         function layoutBentoMasonry() {
-            syncArtStripMotion();
+            scheduleSyncArtStripMotion();
             layoutGalleryMasonry();
             const zone = $('#sfPagePane #vbDropZone') || $('#vbDropZone');
             if (!zone) return;
@@ -7592,7 +7679,7 @@
                 if (!vbMasonryRO) {
                     vbMasonryRO = new ResizeObserver(entries => {
                         entries.forEach(en => updateBlockMasonrySpan(en.target));
-                        syncArtStripMotion();
+                        scheduleSyncArtStripMotion();
                     });
                 } else {
                     vbMasonryRO.disconnect();

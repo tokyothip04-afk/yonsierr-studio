@@ -74,6 +74,19 @@ export async function onRequestGet({ request, env }) {
   ]);
   const { state, updatedAt } = record;
   if (isLite) {
+    const pub = sanitizePublicState(state);
+    const pubLen = pub ? JSON.stringify(pub).length : 0;
+    if (pubLen <= 150_000) {
+      return json({
+        ok: true,
+        hasData: Boolean(state),
+        updatedAt,
+        isAdmin: false,
+        isLite: false,
+        galleryTotal: Array.isArray(state?.gallery) ? state.gallery.length : 0,
+        state: pub
+      });
+    }
     return json({
       ok: true,
       hasData: Boolean(state),

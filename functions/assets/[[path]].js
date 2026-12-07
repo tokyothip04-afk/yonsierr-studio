@@ -5,6 +5,8 @@ const VIDEO_MIME = {
   webm: 'video/webm'
 };
 
+const SIZE_CACHE = new Map();
+
 function parseByteRange(rangeHeader, total) {
   if (!rangeHeader || !/^bytes=/i.test(rangeHeader)) return null;
   const spec = rangeHeader.replace(/^bytes=/i, '').trim();
@@ -94,11 +96,15 @@ export async function onRequest({ request, env, next, waitUntil }) {
     return assetRes;
   }
 
-  let total = Number(assetRes.headers.get('Content-Length') || 0);
+  let total = Number(assetRes.headers.get('Content-Length') || 0) || SIZE_CACHE.get(url.pathname) || 0;
   let buf = null;
   if (!(total > 0)) {
     buf = await assetRes.arrayBuffer();
     total = buf.byteLength;
+    if (total > 0) {
+      if (SIZE_CACHE.size >= 256) SIZE_CACHE.delete(SIZE_CACHE.keys().next().value);
+      SIZE_CACHE.set(url.pathname, total);
+    }
   }
 
   const etag = assetRes.headers.get('ETag');
