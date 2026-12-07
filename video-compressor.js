@@ -34,6 +34,16 @@ export function fmtFileSize(bytes) {
     return Math.max(1, Math.round(n / 1024)) + ' KB';
 }
 
+function isAacCodec(codec) {
+    return /^mp4a(\.40\.(2|5|29))?$/i.test(String(codec || '').trim());
+}
+
+function normalizeAudioCodec(codec) {
+    const s = String(codec || '').trim();
+    if (!s || /^mp4a$/i.test(s)) return 'mp4a.40.2';
+    return s;
+}
+
 function getTrackRotationDeg(track) {
     const m = track?.matrix;
     if (!m || m.length < 5) return 0;
@@ -75,11 +85,12 @@ export function computeCompressionPlan({
 
     const canPassthroughAac = Boolean(
         hasAudio
-        && /^mp4a\.40\.2/i.test(audioCodec || '')
-        && audioBitrateEst > 0
-        && audioBitrateEst <= 128_000
+        && isAacCodec(audioCodec)
+        && audioBitrateEst <= 160_000
     );
-    const reservedAudioBitrate = canPassthroughAac ? Math.min(128_000, Math.round(audioBitrateEst)) : audioBitrate;
+    const reservedAudioBitrate = canPassthroughAac
+        ? Math.min(160_000, Math.round(audioBitrateEst > 0 ? audioBitrateEst : audioBitrate))
+        : audioBitrate;
     const videoBitrate = Math.max(300_000, totalBitrate - reservedAudioBitrate);
 
     const isArtwork = preset === 'artwork';
@@ -167,11 +178,12 @@ function getAudioSpecificConfig(MP4Box, mp4boxfile, trackId) {
         return null;
     };
     for (const entry of entries) {
-        if (entry.esds) {
-            const found = findTag5(entry.esds.esd);
+        const esds = entry.esds || entry.wave?.esds;
+        if (esds) {
+            const found = findTag5(esds.esd);
             if (found) return found;
-            if (entry.esds.data && entry.esds.data.length) {
-                const raw = new Uint8Array(entry.esds.data);
+            if (esds.data && esds.data.length) {
+                const raw = new Uint8Array(esds.data);
                 for (let i = 0; i < raw.length - 3; i++) {
                     if (raw[i] === 0x05) {
                         let idx = i + 1;
@@ -402,6 +414,7 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
     let usePassthroughAudio = plan.audioPassthrough;
     let aDecCfg = null;
     let aEncCfg = null;
+    const normAudioCodec = normalizeAudioCodec(audioTrack?.codec);
 
     if (meta.hasAudio && !usePassthroughAudio) {
         const hasAudioWebCodecs = ('AudioDecoder' in window) && ('AudioEncoder' in window);
@@ -409,7 +422,7 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
         let decSupported = false;
         if (hasAudioWebCodecs) {
             aDecCfg = {
-                codec: audioTrack.codec,
+                codec: normAudioCodec,
                 sampleRate: meta.audioSampleRate,
                 numberOfChannels: meta.audioChannels
             };
@@ -427,8 +440,8 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
             encSupported = Boolean(eSup?.supported);
         }
         if (!decSupported || !encSupported) {
-            // Fallback: passthrough AAC directly if source is AAC-LC so audio is still preserved
-            if (/^mp4a\.40\.2/i.test(audioTrack.codec || '')) {
+            // Fallback: passthrough AAC directly if source is AAC/mp4a so audio is still preserved
+            if (isAacCodec(audioTrack.codec)) {
                 usePassthroughAudio = true;
             } else {
                 throw new Error(`UNSUPPORTED_AUDIO_CODEC:${audioTrack.codec || 'unknown'}`);
@@ -610,7 +623,7 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
                     const chunkMeta = i === 0
                         ? {
                             decoderConfig: {
-                                codec: audioTrack.codec || 'mp4a.40.2',
+                                codec: normAudioCodec || 'mp4a.40.2',
                                 numberOfChannels: meta.audioChannels || 2,
                                 sampleRate: meta.audioSampleRate || 48000,
                                 ...(audioDescription ? { description: audioDescription } : {})
