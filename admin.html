@@ -9277,20 +9277,48 @@
                 return { file, compressed: false, originalSize: file.size, finalSize: file.size, fallback: true };
             }
 
+            // Create AudioContext synchronously while user-activation is still fresh (critical for iPad/iOS WebKit)
+            let audioCtx = null;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+                try { audioCtx = new AudioCtx(); } catch (_) { audioCtx = null; }
+            }
+
             const url = URL.createObjectURL(file);
             const video = document.createElement('video');
             video.playsInline = true;
+            video.setAttribute('playsinline', '');
+            video.setAttribute('webkit-playsinline', '');
             video.preload = 'auto';
             video.muted = false;
             video.volume = 1;
+            video.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.001;pointer-events:none;';
+            document.body.appendChild(video);
             video.src = url;
+            try { video.load(); } catch (_) {}
 
-            let audioCtx = null;
             try {
                 await new Promise((resolve, reject) => {
-                    video.onloadedmetadata = () => resolve();
-                    video.onerror = () => reject(new Error('VIDEO_LOAD_FAILED'));
+                    let settled = false;
+                    const timer = setTimeout(() => {
+                        if (settled) return;
+                        settled = true;
+                        reject(new Error('VIDEO_LOAD_TIMEOUT'));
+                    }, 10000);
+                    video.onloadedmetadata = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve();
+                    };
+                    video.onerror = () => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        reject(new Error('VIDEO_LOAD_FAILED'));
+                    };
                 });
+                if (typeof onProgress === 'function') onProgress(5);
 
                 const srcW = Math.max(2, video.videoWidth || 720);
                 const srcH = Math.max(2, video.videoHeight || 720);
@@ -9308,11 +9336,14 @@
 
                 const canvasStream = canvas.captureStream(fps);
                 let audioTracks = [];
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (AudioCtx) {
+                if (audioCtx) {
                     try {
-                        audioCtx = new AudioCtx();
-                        if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+                        if (audioCtx.state === 'suspended') {
+                            await Promise.race([
+                                audioCtx.resume().catch(() => {}),
+                                new Promise(r => setTimeout(r, 600))
+                            ]);
+                        }
                         const srcNode = audioCtx.createMediaElementSource(video);
                         const dest = audioCtx.createMediaStreamDestination();
                         srcNode.connect(dest);
@@ -9345,6 +9376,9 @@
                     let rafId = 0;
                     let rvfcId = 0;
                     let safetyTimer = null;
+                    let stallInterval = null;
+                    let lastTimeSeen = -1;
+                    let lastProgressTs = Date.now();
 
                     const cleanupLoops = () => {
                         stopped = true;
@@ -9353,14 +9387,36 @@
                             try { video.cancelVideoFrameCallback(rvfcId); } catch (_) {}
                         }
                         if (safetyTimer) clearTimeout(safetyTimer);
+                        if (stallInterval) clearInterval(stallInterval);
+                    };
+
+                    const reportProg = () => {
+                        if (typeof onProgress === 'function' && Number.isFinite(video.duration) && video.duration > 0) {
+                            const pct = Math.max(8, Math.min(99, Math.round((video.currentTime / video.duration) * 100)));
+                            onProgress(pct);
+                        }
                     };
 
                     const drawFrame = () => {
                         if (stopped) return;
                         ctx.drawImage(video, 0, 0, w, h);
-                        if (typeof onProgress === 'function' && Number.isFinite(video.duration) && video.duration > 0) {
-                            onProgress(Math.min(99, Math.round((video.currentTime / video.duration) * 100)));
+                        if (video.currentTime !== lastTimeSeen) {
+                            lastTimeSeen = video.currentTime;
+                            lastProgressTs = Date.now();
                         }
+                        reportProg();
+                    };
+
+                    const abortStall = errCode => {
+                        if (stopped) return;
+                        cleanupLoops();
+                        recorder.onstop = null;
+                        if (recorder.state !== 'inactive') {
+                            try { recorder.stop(); } catch (_) {}
+                        }
+                        canvasStream.getTracks().forEach(t => t.stop());
+                        audioTracks.forEach(t => t.stop());
+                        reject(new Error(errCode));
                     };
 
                     const finish = () => {
@@ -9385,9 +9441,25 @@
                         reject(new Error('VIDEO_ENCODE_FAILED'));
                     };
 
+                    video.ontimeupdate = () => {
+                        if (stopped) return;
+                        if (video.currentTime !== lastTimeSeen) {
+                            lastTimeSeen = video.currentTime;
+                            lastProgressTs = Date.now();
+                        }
+                        reportProg();
+                    };
                     video.onended = finish;
+
                     const durMs = (Number.isFinite(video.duration) && video.duration > 0) ? (video.duration * 1000) : 60000;
                     safetyTimer = setTimeout(finish, Math.max(30000, Math.min(300000, Math.ceil(durMs + 15000))));
+
+                    stallInterval = setInterval(() => {
+                        if (stopped) return;
+                        if (Date.now() - lastProgressTs >= 4000) {
+                            abortStall('VIDEO_PLAY_STALLED');
+                        }
+                    }, 500);
 
                     const pumpRvfc = () => {
                         if (stopped) return;
@@ -9405,12 +9477,11 @@
                     if (typeof video.requestVideoFrameCallback === 'function') rvfcId = video.requestVideoFrameCallback(pumpRvfc);
                     else rafId = requestAnimationFrame(pumpRaf);
 
-                    video.play().catch(err => {
-                        cleanupLoops();
-                        if (recorder.state !== 'inactive') {
-                            try { recorder.stop(); } catch (_) {}
-                        }
-                        reject(err || new Error('VIDEO_PLAY_FAILED'));
+                    Promise.race([
+                        video.play(),
+                        new Promise((_, rej) => setTimeout(() => rej(new Error('VIDEO_PLAY_STALLED')), 4000))
+                    ]).catch(err => {
+                        abortStall(err?.message || 'VIDEO_PLAY_FAILED');
                     });
                 });
 
@@ -9428,6 +9499,7 @@
             } finally {
                 try { video.pause(); } catch (_) {}
                 video.removeAttribute('src');
+                try { video.remove(); } catch (_) {}
                 URL.revokeObjectURL(url);
                 if (audioCtx && typeof audioCtx.close === 'function') {
                     audioCtx.close().catch(() => {});
@@ -9439,7 +9511,7 @@
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let base64Data = '';
             let uploadName = file.name || 'media.png';
-            let vidMeta = { compressed: false, originalSize: file.size, finalSize: file.size };
+            let vidMeta = { compressed: false, originalSize: file.size, finalSize: file.size, fallback: false };
             if (isVid) {
                 if (!cloudMode || !cloudAuthed) {
                     throw new Error('VIDEO_LOCAL_UNSUPPORTED');
@@ -9453,10 +9525,15 @@
                             vidMeta = {
                                 compressed: Boolean(compRes.compressed),
                                 originalSize: compRes.originalSize || file.size,
-                                finalSize: compRes.finalSize || finalFile.size
+                                finalSize: compRes.finalSize || finalFile.size,
+                                fallback: Boolean(compRes.fallback)
                             };
                         }
-                    } catch (_) {}
+                    } catch (_) {
+                        vidMeta.fallback = true;
+                        if (typeof opts.onProgress === 'function') opts.onProgress(100);
+                    }
+                    if (vidMeta.fallback && typeof opts.onProgress === 'function') opts.onProgress(100);
                 }
                 if (finalFile.size > 20 * 1024 * 1024) {
                     throw new Error('VIDEO_TOO_LARGE');
@@ -15068,7 +15145,7 @@
                         else setGalVidProgress(pct, `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...`);
                     }
                 });
-                const { url, preview, isAsset, compressed, originalSize, finalSize } = res;
+                const { url, preview, isAsset, compressed, originalSize, finalSize, fallback } = res;
                 $('#galImg').value = url;
                 renderGalFormPreview(url, preview);
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
@@ -15077,6 +15154,10 @@
                     const msg = `บีบอัดสำเร็จ ${fmtBytes(originalSize)} → ${fmtBytes(finalSize)} (-${pctSaved}%) · เก็บเสียงแล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`;
                     setGalVidProgress(100, '', msg);
                     toast('บีบอัดและอัปโหลดวิดีโอเข้า assets/ แล้ว');
+                } else if (isVid && fallback) {
+                    const msg = `เบราว์เซอร์ไม่รองรับการบีบอัดอัตโนมัติ — อัปโหลดไฟล์ต้นฉบับ (${fmtBytes(finalSize)}) เข้า assets/ ให้แทนแล้ว`;
+                    setGalVidProgress(100, '', msg);
+                    toast('อัปโหลดวิดีโอต้นฉบับเข้า assets/ แล้ว');
                 } else if (isVid) {
                     setGalVidProgress(100, '', `อัปโหลดวิดีโอขนาด ${fmtBytes(finalSize)} เข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`);
                     toast('อัปโหลดวิดีโอเข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)');
