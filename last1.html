@@ -4483,20 +4483,46 @@
                 }
                 let finalFile = file;
                 if (opts.compressVideo !== false) {
-                    try {
-                        const compRes = await compressVideoFileWithAudio(file, opts);
-                        if (compRes && compRes.file) {
-                            finalFile = compRes.file;
-                            vidMeta = {
-                                compressed: Boolean(compRes.compressed),
-                                originalSize: compRes.originalSize || file.size,
-                                finalSize: compRes.finalSize || finalFile.size,
-                                fallback: Boolean(compRes.fallback)
-                            };
+                    let usedWebCodecs = false;
+                    if ('VideoEncoder' in window && 'VideoDecoder' in window && /\.(mp4|mov|m4v)$/i.test(file.name || '')) {
+                        try {
+                            const wcMod = await import('./video-compressor.js');
+                            if (wcMod && typeof wcMod.compressVideoWebCodecs === 'function') {
+                                const wcRes = await wcMod.compressVideoWebCodecs(file, {
+                                    preset: opts.preset || 'artwork',
+                                    targetMB: opts.targetMB || 19.2,
+                                    onProgress: opts.onProgress
+                                });
+                                if (wcRes && wcRes.file) {
+                                    const keepOrig = /\.mp4$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
+                                    finalFile = keepOrig ? file : wcRes.file;
+                                    vidMeta = {
+                                        compressed: !keepOrig,
+                                        originalSize: file.size,
+                                        finalSize: finalFile.size,
+                                        fallback: false
+                                    };
+                                    usedWebCodecs = true;
+                                }
+                            }
+                        } catch (_) {}
+                    }
+                    if (!usedWebCodecs) {
+                        try {
+                            const compRes = await compressVideoFileWithAudio(file, opts);
+                            if (compRes && compRes.file) {
+                                finalFile = compRes.file;
+                                vidMeta = {
+                                    compressed: Boolean(compRes.compressed),
+                                    originalSize: compRes.originalSize || file.size,
+                                    finalSize: compRes.finalSize || finalFile.size,
+                                    fallback: Boolean(compRes.fallback)
+                                };
+                            }
+                        } catch (_) {
+                            vidMeta.fallback = true;
+                            if (typeof opts.onProgress === 'function') opts.onProgress(100);
                         }
-                    } catch (_) {
-                        vidMeta.fallback = true;
-                        if (typeof opts.onProgress === 'function') opts.onProgress(100);
                     }
                     if (vidMeta.fallback && typeof opts.onProgress === 'function') opts.onProgress(100);
                 }

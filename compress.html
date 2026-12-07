@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yonsierr Studio — บีบอัดวิดีโอไม่เกิน 20 MB (เก็บเสียง)</title>
+    <link rel="icon" href="data:,">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&family=Mali:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sky: #9ecae6;
+            --sky-deep: #5fa6d6;
+            --sky-mist: #e6f3fb;
+            --lime: #c4e889;
+            --lime-deep: #7db832;
+            --lime-tint: #f2fae4;
+            --jade: #2f6b57;
+            --ink: #34505f;
+            --ink-soft: #6f8a9c;
+            --line: #b9dbf2;
+            --paper: rgba(255, 255, 255, .86);
+            --radius-xl: 24px;
+            --radius-md: 14px;
+            --shadow: 0 10px 28px rgba(95, 166, 214, .18);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html,
+        body {
+            overflow-x: hidden;
+        }
+
+        body {
+            font-family: 'Mali', 'Comfortaa', sans-serif;
+            color: var(--ink);
+            min-height: 100vh;
+            padding: 18px 12px 44px;
+            background:
+                radial-gradient(620px 440px at 14% 12%, #dff6e4 0%, transparent 65%),
+                radial-gradient(560px 420px at 88% 14%, #fff7c2 0%, transparent 62%),
+                radial-gradient(640px 500px at 80% 84%, #d6f1ff 0%, transparent 64%),
+                linear-gradient(155deg, #ecf9ee 0%, #fffdf0 48%, #e4f4ff 100%);
+            background-attachment: fixed;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        button,
+        input,
+        select {
+            font-family: inherit;
+            color: inherit;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 620px;
+            background: var(--paper);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid var(--sky-deep);
+            border-radius: var(--radius-xl);
+            box-shadow: var(--shadow), 0 0 0 6px rgba(255, 255, 255, .6);
+            padding: 18px 16px 22px;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 14px;
+            flex-wrap: wrap;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--sky-mist), var(--lime-tint));
+            border: 1.5px solid var(--sky-deep);
+            display: grid;
+            place-items: center;
+            font-size: 16px;
+        }
+
+        .brand h1 {
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--jade);
+            line-height: 1.2;
+        }
+
+        .brand p {
+            font-size: 11px;
+            color: var(--ink-soft);
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .nav-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 600;
+            text-decoration: none;
+            color: var(--ink);
+            background: #fff;
+            border: 1px solid var(--line);
+            transition: background .15s;
+        }
+
+        .nav-pill:hover {
+            background: var(--sky-mist);
+        }
+
+        .compat-banner {
+            display: none;
+            margin-bottom: 12px;
+            padding: 10px 12px;
+            border-radius: var(--radius-md);
+            background: #fff7ed;
+            border: 1px solid #fdba74;
+            color: #9a3412;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .compat-banner.show {
+            display: block;
+        }
+
+        .dropzone {
+            border: 2px dashed var(--sky-deep);
+            border-radius: 18px;
+            background: rgba(230, 243, 251, .45);
+            padding: 24px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color .15s, background .15s, transform .15s;
+        }
+
+        .dropzone:hover,
+        .dropzone.dragover {
+            background: rgba(196, 232, 137, .24);
+            border-color: var(--lime-deep);
+            transform: translateY(-1px);
+        }
+
+        .dropzone-ico {
+            font-size: 32px;
+            margin-bottom: 6px;
+        }
+
+        .dropzone strong {
+            display: block;
+            font-size: 14px;
+            color: var(--jade);
+            margin-bottom: 4px;
+        }
+
+        .dropzone span {
+            display: block;
+            font-size: 11.5px;
+            color: var(--ink-soft);
+        }
+
+        .card {
+            margin-top: 14px;
+            padding: 14px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, .92);
+            border: 1.5px solid var(--line);
+        }
+
+        .card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--jade);
+        }
+
+        .spec-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        @media (min-width: 520px) {
+            .spec-grid.four {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        .spec-box {
+            padding: 8px 10px;
+            border-radius: 12px;
+            background: #f8fcff;
+            border: 1px solid #d9ecf9;
+        }
+
+        .spec-box small {
+            display: block;
+            font-size: 10.5px;
+            color: var(--ink-soft);
+            margin-bottom: 2px;
+        }
+
+        .spec-box b {
+            display: block;
+            font-family: 'Space Mono', 'Mali', monospace;
+            font-size: 12px;
+            color: var(--ink);
+            word-break: break-word;
+        }
+
+        .preset-row {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .preset-btn {
+            text-align: left;
+            padding: 10px 11px;
+            border-radius: 14px;
+            border: 1.5px solid var(--line);
+            background: #fff;
+            cursor: pointer;
+            transition: border-color .15s, background .15s;
+        }
+
+        .preset-btn.on {
+            border-color: var(--lime-deep);
+            background: var(--lime-tint);
+        }
+
+        .preset-btn strong {
+            display: block;
+            font-size: 12.5px;
+            color: var(--jade);
+            margin-bottom: 2px;
+        }
+
+        .preset-btn span {
+            display: block;
+            font-size: 11px;
+            color: var(--ink-soft);
+            line-height: 1.35;
+        }
+
+        .slider-row {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px dashed var(--line);
+        }
+
+        .slider-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .slider-head b {
+            font-family: 'Space Mono', monospace;
+            color: var(--jade);
+            background: var(--lime-tint);
+            border: 1px solid var(--lime-deep);
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 11.5px;
+        }
+
+        .slider {
+            width: 100%;
+            accent-color: var(--lime-deep);
+            cursor: pointer;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            border: 1.5px solid transparent;
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            text-decoration: none;
+            transition: transform .12s, opacity .12s, background .15s;
+        }
+
+        .btn:active {
+            transform: scale(.98);
+        }
+
+        .btn:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            width: 100%;
+            margin-top: 12px;
+            background: linear-gradient(135deg, #b8e977, #8fd34a);
+            border-color: var(--jade);
+            color: #1c4738;
+        }
+
+        .btn-sky {
+            background: var(--sky-mist);
+            border-color: var(--sky-deep);
+            color: var(--ink);
+        }
+
+        .btn-danger {
+            background: #fff1f2;
+            border-color: #fda4af;
+            color: #be123c;
+        }
+
+        .prog-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: #e2f0fa;
+            overflow: hidden;
+            margin: 8px 0 6px;
+        }
+
+        .prog-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #5fa6d6, #8cc63f);
+            transition: width .16s linear;
+        }
+
+        .prog-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11.5px;
+            color: var(--ink-soft);
+            gap: 8px;
+        }
+
+        .result-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: var(--lime-tint);
+            border: 1.5px solid var(--lime-deep);
+            margin-bottom: 10px;
+        }
+
+        .result-banner strong {
+            font-family: 'Space Mono', 'Mali', monospace;
+            font-size: 13px;
+            color: #1f4e3d;
+        }
+
+        .badge-ok {
+            font-size: 11px;
+            font-weight: 700;
+            color: #065f46;
+            background: #d1fae5;
+            border: 1px solid #6ee7b7;
+            border-radius: 999px;
+            padding: 2px 8px;
+        }
+
+        .preview-video {
+            width: 100%;
+            max-height: 360px;
+            border-radius: 14px;
+            background: #0f172a;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        .action-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .action-row .btn {
+            flex: 1;
+            min-width: 160px;
+        }
+
+        .upload-box {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 12px;
+            background: #f0f9ff;
+            border: 1px solid var(--line);
+            font-size: 12px;
+            display: none;
+        }
+
+        .upload-box.show {
+            display: block;
+        }
+
+        .err-box {
+            display: none;
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: #fff1f2;
+            border: 1px solid #fda4af;
+            color: #be123c;
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        .err-box.show {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <main class="app-shell">
+        <header class="top-bar">
+            <div class="brand">
+                <div class="brand-badge">🎬</div>
+                <div>
+                    <h1>Yonsierr Video Compressor</h1>
+                    <p>บีบอัดวิดีโอไม่เกิน 20 MB · เก็บเสียงครบ · ประมวลผลในเครื่อง 100%</p>
+                </div>
+            </div>
+            <nav class="nav-links">
+                <a class="nav-pill" href="./admin.html">⚙ หลังบ้าน</a>
+                <a class="nav-pill" href="./index.html">🏠 หน้าร้าน</a>
+            </nav>
+        </header>
+
+        <div class="compat-banner" id="compatBanner"></div>
+
+        <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" hidden>
+            <div class="dropzone-ico">🎞️</div>
+            <strong>แตะเลือกไฟล์ หรือ ลากวิดีโอมาวางตรงนี้</strong>
+            <span>รองรับ .mp4 / .mov / .m4v (เข้ารหัสเร็วด้วย GPU ผ่าน WebCodecs + FastStart)</span>
+        </label>
+
+        <div class="err-box" id="errBox"></div>
+
+        <!-- File Info + Pre-Compression Controls -->
+        <section class="card" id="configCard" style="display:none">
+            <div class="card-head">
+                <span class="card-title" id="fileNameLbl">ไฟล์ต้นฉบับ</span>
+                <span style="font-size:11px;color:var(--ink-soft)" id="codecInfoLbl"></span>
+            </div>
+
+            <div class="spec-grid four">
+                <div class="spec-box"><small>ขนาดเดิม</small><b id="origSizeVal">-</b></div>
+                <div class="spec-box"><small>ความละเอียด</small><b id="origDimVal">-</b></div>
+                <div class="spec-box"><small>ความยาว / FPS</small><b id="origDurVal">-</b></div>
+                <div class="spec-box"><small>แทร็กเสียง</small><b id="origAudioVal">-</b></div>
+            </div>
+
+            <div class="preset-row" role="group" aria-label="โหมดความคมชัด">
+                <button type="button" class="preset-btn on" id="presetAutoBtn" data-preset="auto">
+                    <strong>✨ Auto (สมดุลคมชัด)</strong>
+                    <span>ปรับสัดส่วนและ FPS อัตโนมัติตามความยาวคลิป ป้องกันภาพแตก</span>
+                </button>
+                <button type="button" class="preset-btn" id="presetArtBtn" data-preset="artwork">
+                    <strong>🎨 Artwork / UI (30fps)</strong>
+                    <span>เน้นเส้นคมชัด ล็อกสูงสุด 30fps เหมาะกับงานวาด Live2D / หน้าจอ</span>
+                </button>
+            </div>
+
+            <div class="slider-row">
+                <div class="slider-head">
+                    <span>เพดานขนาดไฟล์สูงสุด (Target Ceiling)</span>
+                    <b id="targetMbVal">19.2 MB</b>
+                </div>
+                <input type="range" class="slider" id="targetMbSlider" min="2" max="20" step="0.2" value="19.2">
+            </div>
+
+            <div class="spec-grid four" style="margin-top:10px">
+                <div class="spec-box"><small>ขนาดภาพปลายทาง</small><b id="planDimVal">-</b></div>
+                <div class="spec-box"><small>เฟรมเรตปลายทาง</small><b id="planFpsVal">-</b></div>
+                <div class="spec-box"><small>ระบบเสียง</small><b id="planAudioVal">-</b></div>
+                <div class="spec-box"><small>ขนาดประมาณ</small><b id="planSizeVal">-</b></div>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="startBtn">⚡ เริ่มบีบอัดวิดีโอให้ไม่เกิน 20 MB</button>
+        </section>
+
+        <!-- Processing State -->
+        <section class="card" id="progressCard" style="display:none">
+            <div class="card-head">
+                <span class="card-title" id="stageLbl">กำลังเตรียมการ...</span>
+                <button type="button" class="btn btn-danger" id="cancelBtn" style="padding:5px 12px;font-size:11.5px">✕ ยกเลิก</button>
+            </div>
+            <div class="prog-track">
+                <div class="prog-fill" id="progFill"></div>
+            </div>
+            <div class="prog-meta">
+                <span id="progPctLbl">0%</span>
+                <span id="etaLbl">กำลังคำนวณเวลา...</span>
+            </div>
+        </section>
+
+        <!-- Result & Verification Card -->
+        <section class="card" id="resultCard" style="display:none">
+            <div class="result-banner">
+                <strong id="sizeSummaryLbl">-</strong>
+                <span class="badge-ok" id="limitBadge">✓ ผ่านเกณฑ์ ≤ 20 MB</span>
+            </div>
+
+            <video class="preview-video" id="resultVideo" controls playsinline></video>
+
+            <div class="action-row">
+                <a class="btn btn-primary" id="downloadBtn" download style="margin-top:0">⬇ ดาวน์โหลด MP4</a>
+                <button type="button" class="btn btn-sky" id="uploadAssetBtn" style="display:none">☁ อัปโหลดเข้า assets/ เลย</button>
+            </div>
+
+            <div class="upload-box" id="uploadResultBox"></div>
+        </section>
+    </main>
+
+    <script type="module">
+        import {
+            isWebCodecsSupported,
+            fmtFileSize,
+            inspectVideoFile,
+            computeCompressionPlan,
+            compressVideoWebCodecs
+        } from './video-compressor.js';
+
+        const $ = s => document.querySelector(s);
+
+        let currentFile = null;
+        let currentMeta = null;
+        let currentPreset = 'auto';
+        let currentTargetMB = 19.2;
+        let currentResult = null;
+        let resultObjectUrl = '';
+        let abortCtrl = null;
+        let adminAuthenticated = false;
+
+        function showError(msg) {
+            const box = $('#errBox');
+            if (!msg) {
+                box.textContent = '';
+                box.classList.remove('show');
+                return;
+            }
+            box.textContent = msg;
+            box.classList.add('show');
+        }
+
+        function revokeResultUrl() {
+            if (resultObjectUrl) {
+                URL.revokeObjectURL(resultObjectUrl);
+                resultObjectUrl = '';
+            }
+            const vid = $('#resultVideo');
+            if (vid) vid.removeAttribute('src');
+        }
+
+        window.addEventListener('beforeunload', revokeResultUrl);
+
+        // Check WebCodecs & Admin login status
+        if (!isWebCodecsSupported()) {
+            const cb = $('#compatBanner');
+            cb.innerHTML = '⚠️ เบราว์เซอร์นี้ยังไม่รองรับ <strong>WebCodecs API</strong> สำหรับบีบอัด MP4 ความเร็วสูง กรุณาใช้ Google Chrome / Microsoft Edge / Safari 16.4+ เวอร์ชันล่าสุด';
+            cb.classList.add('show');
+        }
+
+        fetch('/api/auth', { cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(d => {
+                if (d && d.ok && d.authenticated) {
+                    adminAuthenticated = true;
+                }
+            })
+            .catch(() => {});
+
+        function refreshPlanPreview() {
+            if (!currentMeta) return;
+            const plan = computeCompressionPlan({
+                ...currentMeta,
+                preset: currentPreset,
+                targetMB: currentTargetMB
+            });
+            $('#planDimVal').textContent = `${plan.targetWidth}×${plan.targetHeight}`;
+            $('#planFpsVal').textContent = `${plan.targetFps} fps`;
+            $('#planAudioVal').textContent = !currentMeta.hasAudio
+                ? 'ไม่มีเสียง'
+                : (plan.audioPassthrough ? 'Passthrough (100%)' : `AAC ${Math.round(plan.audioBitrate / 1000)}k`);
+            $('#planSizeVal').textContent = `~${fmtFileSize(plan.estimatedBytes)}`;
+        }
+
+        async function handleSelectedFile(file) {
+            if (!file) return;
+            showError('');
+            revokeResultUrl();
+            currentResult = null;
+            $('#resultCard').style.display = 'none';
+            $('#uploadResultBox').classList.remove('show');
+
+            currentFile = file;
+            $('#configCard').style.display = 'block';
+            $('#fileNameLbl').textContent = file.name;
+            $('#origSizeVal').textContent = fmtFileSize(file.size);
+            $('#origDimVal').textContent = 'กำลังอ่าน...';
+            $('#origDurVal').textContent = '...';
+            $('#origAudioVal').textContent = '...';
+            $('#codecInfoLbl').textContent = '';
+
+            try {
+                const meta = await inspectVideoFile(file);
+                currentMeta = meta;
+                const durStr = meta.duration >= 60
+                    ? `${Math.floor(meta.duration / 60)}m ${Math.round(meta.duration % 60)}s`
+                    : `${meta.duration.toFixed(1)}s`;
+                $('#origDimVal').textContent = `${meta.origWidth}×${meta.origHeight}`;
+                $('#origDurVal').textContent = `${durStr} · ${meta.origFps}fps`;
+                $('#origAudioVal').textContent = meta.hasAudio ? '✓ มีเสียง' : 'ไม่มีเสียง';
+                $('#codecInfoLbl').textContent = meta.isMp4Container
+                    ? `${meta.videoCodec}${meta.hasAudio ? ' + ' + meta.audioCodec : ''}`
+                    : 'ไม่ใช่ MP4/MOV';
+
+                if (!meta.isMp4Container) {
+                    const cb = $('#compatBanner');
+                    cb.innerHTML = 'ℹ️ ไฟล์นี้ไม่ใช่คอนเทนเนอร์ MP4/MOV (`' + (file.name || 'video') + '`) — ระบบ WebCodecs รองรับไฟล์ <strong>.mp4</strong> และ <strong>.mov</strong> เป็นหลักครับ';
+                    cb.classList.add('show');
+                    $('#startBtn').disabled = true;
+                } else {
+                    if (isWebCodecsSupported()) {
+                        $('#compatBanner').classList.remove('show');
+                        $('#startBtn').disabled = false;
+                    }
+                }
+                refreshPlanPreview();
+            } catch (err) {
+                showError('ไม่สามารถอ่านข้อมูลวิดีโอได้: ' + (err?.message || 'ไฟล์อาจเสียหายหรือไม่รองรับ'));
+                $('#startBtn').disabled = true;
+            }
+        }
+
+        // Dropzone events
+        const dropzone = $('#dropzone');
+        const fileInput = $('#fileInput');
+        dropzone.addEventListener('dragover', e => {
+            e.preventDefault();
+            dropzone.classList.add('dragover');
+        });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            const f = e.dataTransfer?.files?.[0];
+            if (f) handleSelectedFile(f);
+        });
+        fileInput.addEventListener('change', e => {
+            const f = e.target?.files?.[0];
+            if (f) handleSelectedFile(f);
+            e.target.value = '';
+        });
+
+        // Presets & slider
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('on'));
+                btn.classList.add('on');
+                currentPreset = btn.dataset.preset || 'auto';
+                refreshPlanPreview();
+            });
+        });
+
+        $('#targetMbSlider').addEventListener('input', e => {
+            currentTargetMB = Number(e.target.value) || 19.2;
+            $('#targetMbVal').textContent = currentTargetMB.toFixed(1) + ' MB';
+            refreshPlanPreview();
+        });
+
+        // Start Compression
+        $('#startBtn').addEventListener('click', async () => {
+            if (!currentFile || !currentMeta) return;
+            if (!isWebCodecsSupported()) {
+                return showError('เบราว์เซอร์นี้ไม่รองรับ WebCodecs API');
+            }
+            showError('');
+            revokeResultUrl();
+            $('#resultCard').style.display = 'none';
+            $('#progressCard').style.display = 'block';
+            $('#startBtn').disabled = true;
+            $('#progFill').style.width = '0%';
+            $('#progPctLbl').textContent = '0%';
+            $('#etaLbl').textContent = 'กำลังเริ่ม...';
+
+            abortCtrl = new AbortController();
+            const startedAt = performance.now();
+
+            try {
+                const res = await compressVideoWebCodecs(currentFile, {
+                    preset: currentPreset,
+                    targetMB: currentTargetMB,
+                    signal: abortCtrl.signal,
+                    onProgress: (pct, stageText) => {
+                        const p = Math.max(0, Math.min(100, Number(pct) || 0));
+                        $('#progFill').style.width = p + '%';
+                        $('#progPctLbl').textContent = `${p}%`;
+                        if (stageText) $('#stageLbl').textContent = stageText;
+                        if (p >= 12 && p < 100) {
+                            const elapsedSec = (performance.now() - startedAt) / 1000;
+                            const estTotal = elapsedSec / (p / 100);
+                            const remain = Math.max(0, Math.round(estTotal - elapsedSec));
+                            $('#etaLbl').textContent = `เหลืออีก ~${remain} วินาที`;
+                        } else if (p >= 100) {
+                            $('#etaLbl').textContent = 'เสร็จสมบูรณ์!';
+                        }
+                    }
+                });
+
+                currentResult = res;
+                const savedPct = res.originalSize > 0
+                    ? Math.round((1 - res.finalSize / res.originalSize) * 100)
+                    : 0;
+                const sign = savedPct >= 0 ? `-${savedPct}%` : `+${Math.abs(savedPct)}%`;
+
+                $('#sizeSummaryLbl').textContent = `${fmtFileSize(res.originalSize)} → ${fmtFileSize(res.finalSize)} (${sign}) · ใช้เวลา ${(res.elapsedMs / 1000).toFixed(1)}s`;
+                const underLimit = res.finalSize <= 20 * 1024 * 1024;
+                $('#limitBadge').textContent = underLimit ? '✓ ผ่านเกณฑ์ ≤ 20 MB' : '⚠ ขนาดเกิน 20 MB';
+
+                resultObjectUrl = URL.createObjectURL(res.blob);
+                const videoEl = $('#resultVideo');
+                videoEl.src = resultObjectUrl;
+
+                const dlBtn = $('#downloadBtn');
+                dlBtn.href = resultObjectUrl;
+                dlBtn.download = res.file.name;
+
+                if (adminAuthenticated && underLimit) {
+                    $('#uploadAssetBtn').style.display = 'inline-flex';
+                } else {
+                    $('#uploadAssetBtn').style.display = 'none';
+                }
+
+                $('#progressCard').style.display = 'none';
+                $('#resultCard').style.display = 'block';
+            } catch (err) {
+                $('#progressCard').style.display = 'none';
+                if (err?.name === 'AbortError') {
+                    showError('ยกเลิกการบีบอัดแล้ว');
+                } else {
+                    showError('บีบอัดไม่สำเร็จ: ' + (err?.message || 'ไม่ทราบสาเหตุ'));
+                }
+            } finally {
+                abortCtrl = null;
+                $('#startBtn').disabled = false;
+            }
+        });
+
+        $('#cancelBtn').addEventListener('click', () => {
+            if (abortCtrl) abortCtrl.abort();
+        });
+
+        // Direct upload to GitHub assets/ when logged in as admin
+        $('#uploadAssetBtn').addEventListener('click', async () => {
+            if (!currentResult || !adminAuthenticated) return;
+            const btn = $('#uploadAssetBtn');
+            const box = $('#uploadResultBox');
+            btn.disabled = true;
+            btn.textContent = 'กำลังอัปโหลด...';
+            try {
+                const base64Data = await new Promise((resolve, reject) => {
+                    const r = new FileReader();
+                    r.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+                    r.onload = () => resolve(String(r.result || ''));
+                    r.readAsDataURL(currentResult.file);
+                });
+                const res = await fetch('/api/upload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename: currentResult.file.name, contentBase64: base64Data })
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok || !data?.ok) {
+                    throw new Error(data?.error || 'อัปโหลดไม่สำเร็จ');
+                }
+                box.innerHTML = `
+                    <div style="font-weight:700;color:#065f46;margin-bottom:4px">✓ อัปโหลดเข้า GitHub assets/ แล้ว!</div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                        <input id="uploadedUrlInp" value="${data.url}" readonly style="flex:1;min-width:160px;padding:4px 8px;border-radius:8px;border:1px solid #9ecae6;font-size:12px">
+                        <button type="button" class="btn btn-sky" style="padding:5px 10px;font-size:11.5px" onclick="navigator.clipboard?.writeText(document.getElementById('uploadedUrlInp').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์</button>
+                    </div>`;
+                box.classList.add('show');
+            } catch (err) {
+                showError(err?.message || 'อัปโหลดเข้า assets/ ไม่สำเร็จ');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '☁ อัปโหลดเข้า assets/ เลย';
+            }
+        });
+    </script>
+</body>
+
+</html>
