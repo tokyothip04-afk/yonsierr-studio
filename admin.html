@@ -8111,9 +8111,21 @@
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <label class="btn btn-sky btn-sm file-label"><i data-ico="camera"></i> อัปโหลดรูป / วิดีโอ<input type="file"
-                                accept="image/*,video/mp4,video/webm,.mp4,.webm" onchange="uploadGalImage(this)"></label>
+                                accept="image/*,video/*,.mp4,.webm,.mov" onchange="uploadGalImage(this)"></label>
                         <button type="button" class="btn btn-lime" onclick="saveGalItem()"><i data-ico="save"></i> บันทึกผลงาน</button>
                     </div>
+                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed #e5e7eb">
+                        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#374151;cursor:pointer">
+                            <input type="checkbox" id="galCompressVid" checked>
+                            <span>บีบอัดวิดีโออัตโนมัติ (เก็บเสียง)</span>
+                        </label>
+                        <select class="sel" id="galVidPreset" style="width:auto;min-width:175px;padding:4px 8px;font-size:12px">
+                            <option value="720" selected>720p · สมดุล (แนะนำ)</option>
+                            <option value="540">540p · เล็กสุด</option>
+                            <option value="1080">1080p · คมชัด</option>
+                        </select>
+                    </div>
+                    <div id="galVidProgress" style="display:none;margin-top:8px"></div>
                 </div>
 
                 <div class="panel" style="padding:12px">
@@ -9226,18 +9238,234 @@
             });
         }
 
-        async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84) {
-            const isVid = /^video\//i.test(file.type) || /\.(mp4|webm)$/i.test(file.name || '');
+        function fmtBytes(bytes) {
+            const n = Number(bytes || 0);
+            if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+            return Math.max(1, Math.round(n / 1024)) + ' KB';
+        }
+
+        function pickSupportedVideoMime() {
+            if (typeof MediaRecorder === 'undefined') return '';
+            const candidates = [
+                'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+                'video/mp4;codecs=avc1.4D401E,mp4a.40.2',
+                'video/mp4;codecs=avc1,mp4a',
+                'video/mp4',
+                'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp8,opus',
+                'video/webm'
+            ];
+            for (const m of candidates) {
+                if (typeof MediaRecorder.isTypeSupported !== 'function' || MediaRecorder.isTypeSupported(m)) {
+                    return m;
+                }
+            }
+            return '';
+        }
+
+        function getVidCompressOpts(presetVal) {
+            const p = String(presetVal || '720');
+            if (p === '540') return { maxDim: 540, videoBitsPerSecond: 650000, audioBitsPerSecond: 64000, fps: 24 };
+            if (p === '1080') return { maxDim: 1080, videoBitsPerSecond: 2000000, audioBitsPerSecond: 128000, fps: 30 };
+            return { maxDim: 720, videoBitsPerSecond: 1100000, audioBitsPerSecond: 96000, fps: 24 };
+        }
+
+        async function compressVideoFileWithAudio(file, opts = {}) {
+            const { maxDim = 720, videoBitsPerSecond = 1100000, audioBitsPerSecond = 96000, fps = 24, onProgress } = opts;
+            const mimeType = pickSupportedVideoMime();
+            if (!mimeType || typeof HTMLCanvasElement === 'undefined') {
+                return { file, compressed: false, originalSize: file.size, finalSize: file.size, fallback: true };
+            }
+
+            const url = URL.createObjectURL(file);
+            const video = document.createElement('video');
+            video.playsInline = true;
+            video.preload = 'auto';
+            video.muted = false;
+            video.volume = 1;
+            video.src = url;
+
+            let audioCtx = null;
+            try {
+                await new Promise((resolve, reject) => {
+                    video.onloadedmetadata = () => resolve();
+                    video.onerror = () => reject(new Error('VIDEO_LOAD_FAILED'));
+                });
+
+                const srcW = Math.max(2, video.videoWidth || 720);
+                const srcH = Math.max(2, video.videoHeight || 720);
+                const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+                const w = Math.max(2, Math.round((srcW * scale) / 2) * 2);
+                const h = Math.max(2, Math.round((srcH * scale) / 2) * 2);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx || typeof canvas.captureStream !== 'function') {
+                    return { file, compressed: false, originalSize: file.size, finalSize: file.size, fallback: true };
+                }
+
+                const canvasStream = canvas.captureStream(fps);
+                let audioTracks = [];
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    try {
+                        audioCtx = new AudioCtx();
+                        if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+                        const srcNode = audioCtx.createMediaElementSource(video);
+                        const dest = audioCtx.createMediaStreamDestination();
+                        srcNode.connect(dest);
+                        audioTracks = dest.stream.getAudioTracks();
+                    } catch (_) {
+                        audioTracks = [];
+                    }
+                }
+                if (!audioTracks.length && typeof video.captureStream === 'function') {
+                    try { audioTracks = video.captureStream().getAudioTracks() || []; } catch (_) {}
+                }
+
+                const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
+                let recorder;
+                try {
+                    recorder = new MediaRecorder(combinedStream, { mimeType, videoBitsPerSecond, audioBitsPerSecond });
+                } catch (_) {
+                    try {
+                        recorder = new MediaRecorder(combinedStream, { mimeType });
+                    } catch (_2) {
+                        recorder = new MediaRecorder(combinedStream);
+                    }
+                }
+
+                const chunks = [];
+                recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+                const blob = await new Promise((resolve, reject) => {
+                    let stopped = false;
+                    let rafId = 0;
+                    let rvfcId = 0;
+                    let safetyTimer = null;
+
+                    const cleanupLoops = () => {
+                        stopped = true;
+                        if (rafId) cancelAnimationFrame(rafId);
+                        if (rvfcId && typeof video.cancelVideoFrameCallback === 'function') {
+                            try { video.cancelVideoFrameCallback(rvfcId); } catch (_) {}
+                        }
+                        if (safetyTimer) clearTimeout(safetyTimer);
+                    };
+
+                    const drawFrame = () => {
+                        if (stopped) return;
+                        ctx.drawImage(video, 0, 0, w, h);
+                        if (typeof onProgress === 'function' && Number.isFinite(video.duration) && video.duration > 0) {
+                            onProgress(Math.min(99, Math.round((video.currentTime / video.duration) * 100)));
+                        }
+                    };
+
+                    const finish = () => {
+                        if (stopped) return;
+                        ctx.drawImage(video, 0, 0, w, h);
+                        cleanupLoops();
+                        if (typeof onProgress === 'function') onProgress(100);
+                        if (recorder.state !== 'inactive') {
+                            try { recorder.stop(); } catch (_) {}
+                        }
+                        canvasStream.getTracks().forEach(t => t.stop());
+                        audioTracks.forEach(t => t.stop());
+                    };
+
+                    recorder.onstop = () => {
+                        cleanupLoops();
+                        const actualMime = (recorder.mimeType || mimeType || 'video/mp4').split(';')[0].trim();
+                        resolve(new Blob(chunks, { type: actualMime }));
+                    };
+                    recorder.onerror = () => {
+                        cleanupLoops();
+                        reject(new Error('VIDEO_ENCODE_FAILED'));
+                    };
+
+                    video.onended = finish;
+                    const durMs = (Number.isFinite(video.duration) && video.duration > 0) ? (video.duration * 1000) : 60000;
+                    safetyTimer = setTimeout(finish, Math.max(30000, Math.min(300000, Math.ceil(durMs + 15000))));
+
+                    const pumpRvfc = () => {
+                        if (stopped) return;
+                        drawFrame();
+                        rvfcId = video.requestVideoFrameCallback(pumpRvfc);
+                    };
+                    const pumpRaf = () => {
+                        if (stopped) return;
+                        drawFrame();
+                        rafId = requestAnimationFrame(pumpRaf);
+                    };
+
+                    drawFrame();
+                    recorder.start(250);
+                    if (typeof video.requestVideoFrameCallback === 'function') rvfcId = video.requestVideoFrameCallback(pumpRvfc);
+                    else rafId = requestAnimationFrame(pumpRaf);
+
+                    video.play().catch(err => {
+                        cleanupLoops();
+                        if (recorder.state !== 'inactive') {
+                            try { recorder.stop(); } catch (_) {}
+                        }
+                        reject(err || new Error('VIDEO_PLAY_FAILED'));
+                    });
+                });
+
+                if (!blob || blob.size === 0) {
+                    return { file, compressed: false, originalSize: file.size, finalSize: file.size, fallback: true };
+                }
+                if (/\.(mp4|webm)$/i.test(file.name || '') && blob.size >= file.size * 0.96) {
+                    return { file, compressed: false, originalSize: file.size, finalSize: file.size };
+                }
+                const outMime = (blob.type || 'video/mp4').split(';')[0].trim();
+                const ext = outMime.includes('webm') ? 'webm' : 'mp4';
+                const stem = (file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+                const outFile = new File([blob], `${stem}.${ext}`, { type: outMime });
+                return { file: outFile, compressed: true, originalSize: file.size, finalSize: outFile.size };
+            } finally {
+                try { video.pause(); } catch (_) {}
+                video.removeAttribute('src');
+                URL.revokeObjectURL(url);
+                if (audioCtx && typeof audioCtx.close === 'function') {
+                    audioCtx.close().catch(() => {});
+                }
+            }
+        }
+
+        async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84, opts = {}) {
+            const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let base64Data = '';
             let uploadName = file.name || 'media.png';
+            let vidMeta = { compressed: false, originalSize: file.size, finalSize: file.size };
             if (isVid) {
                 if (!cloudMode || !cloudAuthed) {
                     throw new Error('VIDEO_LOCAL_UNSUPPORTED');
                 }
-                if (file.size > 20 * 1024 * 1024) {
+                let finalFile = file;
+                if (opts.compressVideo !== false) {
+                    try {
+                        const compRes = await compressVideoFileWithAudio(file, opts);
+                        if (compRes && compRes.file) {
+                            finalFile = compRes.file;
+                            vidMeta = {
+                                compressed: Boolean(compRes.compressed),
+                                originalSize: compRes.originalSize || file.size,
+                                finalSize: compRes.finalSize || finalFile.size
+                            };
+                        }
+                    } catch (_) {}
+                }
+                if (finalFile.size > 20 * 1024 * 1024) {
                     throw new Error('VIDEO_TOO_LARGE');
                 }
-                base64Data = await fileToBase64(file);
+                if (!/\.(mp4|webm)$/i.test(finalFile.name || '')) {
+                    throw new Error('VIDEO_FORMAT_UNSUPPORTED');
+                }
+                uploadName = finalFile.name || 'video.mp4';
+                base64Data = await fileToBase64(finalFile);
             } else {
                 base64Data = await compressImageFileToDataUrl(file, maxSize, quality);
                 uploadName = (uploadName.replace(/\.[^.]+$/, '') || 'image') + '.jpg';
@@ -9251,7 +9479,7 @@
                     });
                     if (res.ok) {
                         const data = await res.json();
-                        if (data && data.url) return { url: data.url, preview: base64Data, isAsset: true };
+                        if (data && data.url) return { url: data.url, preview: base64Data, isAsset: true, ...vidMeta };
                     } else if (res.status !== 501) {
                         const errData = await res.json().catch(() => ({}));
                         if (isVid) throw new Error(errData.error || 'UPLOAD_FAILED');
@@ -9261,7 +9489,7 @@
                 }
             }
             if (isVid) throw new Error('VIDEO_LOCAL_UNSUPPORTED');
-            return { url: base64Data, preview: base64Data, isAsset: false };
+            return { url: base64Data, preview: base64Data, isAsset: false, ...vidMeta };
         }
 
         async function submitCloudLogin(e) {
@@ -13517,18 +13745,30 @@
         async function uploadGalModalImg(input) {
             const file = input?.files?.[0];
             if (!file) return;
+            const isVidInput = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
+            const presetVal = $('#galVidPreset')?.value || '720';
+            const compressVideo = $('#galCompressVid') ? $('#galCompressVid').checked : true;
             try {
-                const { url, preview, isAsset } = await uploadMediaSmart(file, 1000, 0.82);
+                if (isVidInput && compressVideo) toast('กำลังบีบอัดวิดีโอ (เก็บเสียง) กรุณารอสักครู่...');
+                const vidOpts = getVidCompressOpts(presetVal);
+                const res = await uploadMediaSmart(file, 1000, 0.82, { compressVideo, ...vidOpts });
+                const { url, preview, isAsset, compressed, originalSize, finalSize } = res;
                 if ($('#sfGalEdImg')) $('#sfGalEdImg').value = url;
                 const prev = $('#sfGalEdPrev');
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
                 if (prev) prev.innerHTML = isVid
-                    ? `<video src="${esc(preview || url)}" muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>`
+                    ? `<video src="${esc(preview || url)}" controls muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>`
                     : `<img src="${esc(preview || url)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`;
-                toast(isAsset ? 'อัปโหลดไฟล์เข้า assets/ แล้ว' : 'อัปโหลดรูปแล้ว');
+                if (isVid && compressed) {
+                    const pctSaved = originalSize > 0 ? Math.max(1, Math.round((1 - finalSize / originalSize) * 100)) : 0;
+                    toast(`บีบอัดและอัปโหลดวิดีโอแล้ว (${fmtBytes(originalSize)} → ${fmtBytes(finalSize)}, -${pctSaved}%)`);
+                } else {
+                    toast(isAsset ? (isVid ? 'อัปโหลดวิดีโอเข้า assets/ แล้ว' : 'อัปโหลดไฟล์เข้า assets/ แล้ว') : 'อัปโหลดรูปแล้ว');
+                }
             } catch (err) {
                 if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
-                else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาย่อไฟล์ก่อนอัปโหลดค่ะ');
+                else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาลดขนาดเป็น 540p หรือย่อความยาวคลิปค่ะ');
+                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('เบราว์เซอร์นี้ไม่รองรับการแปลงไฟล์วิดีโอนี้ กรุณาแปลงเป็น MP4/WebM ก่อนนะคะ');
                 else toast('อัปโหลดไฟล์ไม่สำเร็จ');
             } finally {
                 if (input) input.value = '';
@@ -13627,7 +13867,7 @@
                             </div>
                             <div id="sfGalEdPrev" style="text-align:center">${editItem.img ? (isVideoUrl(editItem.img) ? `<video src="${esc(editItem.img)}" muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>` : `<img src="${esc(editItem.img)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`) : ''}</div>
                             <div class="vb-pop-row">
-                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป / วิดีโอ<input type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" onchange="uploadGalModalImg(this)"></label>
+                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป / วิดีโอ<input type="file" accept="image/*,video/*,.mp4,.webm,.mov" onchange="uploadGalModalImg(this)"></label>
                                 <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป / วิดีโอ https://...">
                             </div>
                             <div class="vb-pop-row">
@@ -13694,7 +13934,11 @@
             bSelectedRateId = '';
             setBuilderPage('rates');
         }
-        function closeSfLb() { $('#sfLightbox').classList.remove('open'); }
+        function closeSfLb() {
+            $('#sfLightbox').classList.remove('open');
+            const art = $('#sfLbArt');
+            if (art) art.innerHTML = '';
+        }
         function stepSfLb(d) {
             const list = getOrderedGalleryEntries(bMode, bGalFilter).map(x => x.realIdx);
             if (!list.length) return;
@@ -14747,7 +14991,7 @@
             box.innerHTML = `
                 <div class="img-preview-box">
                     ${isVid
-                        ? `<video src="${esc(mediaSrc)}" class="img-preview-thumb" muted loop autoplay playsinline></video>`
+                        ? `<video src="${esc(mediaSrc)}" class="img-preview-thumb" controls muted loop autoplay playsinline></video>`
                         : `<img src="${esc(mediaSrc)}" class="img-preview-thumb" alt="preview" onerror="this.style.opacity='.25'">`}
                     <div style="flex:1;min-width:0">
                         <div style="font-size:11.5px;font-weight:700;color:#111827">${isVid ? `${uiIco('video')} ตัวอย่างวิดีโอ` : `${uiIco('image')} ตัวอย่างภาพผลงาน`}</div>
@@ -14757,18 +15001,75 @@
                 </div>`;
         }
 
+        function setGalVidProgress(pct, label, doneText = '') {
+            const box = $('#galVidProgress');
+            if (!box) return;
+            if (pct === null && !doneText) {
+                box.style.display = 'none';
+                box.innerHTML = '';
+                return;
+            }
+            box.style.display = 'block';
+            if (doneText) {
+                box.innerHTML = `<div style="padding:7px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:11.5px;font-weight:600">${esc(doneText)}</div>`;
+                return;
+            }
+            const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+            box.innerHTML = `
+                <div style="padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0">
+                    <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:600;color:#334155;margin-bottom:5px">
+                        <span>${esc(label)}</span>
+                        <span>${clamped}%</span>
+                    </div>
+                    <div style="height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden">
+                        <div style="height:100%;width:${clamped}%;background:#10b981;transition:width .15s linear"></div>
+                    </div>
+                </div>`;
+        }
+
         async function uploadGalImage(input) {
             const file = input?.files?.[0];
             if (!file) return;
+            const isVidInput = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
+            const compressVideo = $('#galCompressVid') ? $('#galCompressVid').checked : true;
+            const presetVal = $('#galVidPreset')?.value || '720';
+            const vidOpts = getVidCompressOpts(presetVal);
             try {
-                const { url, preview, isAsset } = await uploadMediaSmart(file, 1000, 0.82);
+                if (isVidInput) {
+                    setGalVidProgress(compressVideo ? 2 : 95, compressVideo ? `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...` : 'กำลังอัปโหลดวิดีโอ...');
+                } else {
+                    setGalVidProgress(null);
+                }
+                const res = await uploadMediaSmart(file, 1000, 0.82, {
+                    compressVideo,
+                    ...vidOpts,
+                    onProgress: pct => {
+                        if (!isVidInput) return;
+                        if (pct >= 100) setGalVidProgress(100, 'กำลังอัปโหลดขึ้น GitHub assets/...');
+                        else setGalVidProgress(pct, `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...`);
+                    }
+                });
+                const { url, preview, isAsset, compressed, originalSize, finalSize } = res;
                 $('#galImg').value = url;
                 renderGalFormPreview(url, preview);
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
-                toast(isAsset ? (isVid ? 'อัปโหลดวิดีโอเข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)' : 'อัปโหลดเข้า assets/ แล้ว') : 'เลือกรูปผลงานแล้ว');
+                if (isVid && compressed) {
+                    const pctSaved = originalSize > 0 ? Math.max(1, Math.round((1 - finalSize / originalSize) * 100)) : 0;
+                    const msg = `บีบอัดสำเร็จ ${fmtBytes(originalSize)} → ${fmtBytes(finalSize)} (-${pctSaved}%) · เก็บเสียงแล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`;
+                    setGalVidProgress(100, '', msg);
+                    toast('บีบอัดและอัปโหลดวิดีโอเข้า assets/ แล้ว');
+                } else if (isVid) {
+                    setGalVidProgress(100, '', `อัปโหลดวิดีโอขนาด ${fmtBytes(finalSize)} เข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`);
+                    toast('อัปโหลดวิดีโอเข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)');
+                } else {
+                    setGalVidProgress(null);
+                    toast(isAsset ? 'อัปโหลดเข้า assets/ แล้ว' : 'เลือกรูปผลงานแล้ว');
+                }
             } catch (err) {
+                setGalVidProgress(null);
                 if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
-                else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาย่อไฟล์ก่อนอัปโหลดค่ะ');
+                else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาลองเลือก 540p หรือย่อความยาวคลิปค่ะ');
+                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('เบราว์เซอร์ไม่รองรับการแปลงไฟล์วิดีโอนี้ กรุณาแปลงเป็น MP4/WebM ก่อนค่ะ');
                 else toast('อัปโหลดไฟล์ไม่สำเร็จ');
             } finally {
                 if (input) input.value = '';
