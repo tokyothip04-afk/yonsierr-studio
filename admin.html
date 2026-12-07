@@ -8093,21 +8093,8 @@
                         <div class="field"><label>ลิงก์รูปภาพ / GIF / วิดีโอ (หรืออัปโหลดด้านล่าง)</label><input class="inp"
                                 id="galImg" placeholder="https://..." oninput="renderGalFormPreview(this.value)"></div>
                         <div class="field full" id="galImgPreview" style="display:none;margin-bottom:4px"></div>
-                        <div class="field full" id="galAnimExtras" style="display:none">
-                            <div class="form-grid">
-                                <div class="field" style="margin-bottom:0"><label>ป้ายกำกับ (Badge) -
-                                        ไม่บังคับ</label><input class="inp" id="galBadge" value="▶ Loop"></div>
-                                <div class="field" style="margin-bottom:0">
-                                    <label>เอฟเฟกต์ขยับ</label>
-                                    <select class="sel" id="galAnimType">
-                                        <option value="sway">sway (พริ้วไหว)</option>
-                                        <option value="bounce">bounce (เด้งดึ๋ง)</option>
-                                        <option value="float">float (ลอยนุ่ม)</option>
-                                        <option value="pulse">pulse (วิบวับ)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
+                        <div class="field full" id="galAnimExtras" style="display:none"><label>ป้ายกำกับ (Badge) -
+                                ไม่บังคับ</label><input class="inp" id="galBadge" value="▶ Loop"></div>
                         <div class="field">
                             <label>คะแนนจัดเรียง (ดาว · ไม่โชว์หน้าร้าน)</label>
                             <select class="sel" id="galRating">
@@ -14799,8 +14786,7 @@
                 rating,
                 g: currentGalTab === 'anim' ? 'linear-gradient(160deg,#cfeafd,#e8f8c9)' : 'linear-gradient(160deg,#bde2f8,#fffbd6)',
                 d: $('#galDesc').value.trim(),
-                badge: badgeVal || undefined,
-                anim: badgeVal ? $('#galAnimType').value : undefined
+                badge: badgeVal || undefined
             };
             if (editingGalId) {
                 const idx = STATE.gallery.findIndex(x => String(x.id) === String(editingGalId));
@@ -14826,7 +14812,6 @@
             if ($('#galRating')) $('#galRating').value = String(Number(item.rating) || 0);
             $('#galDesc').value = item.d || '';
             $('#galBadge').value = item.badge || '';
-            $('#galAnimType').value = item.anim || 'sway';
             renderGalFormPreview(item.img || '');
             $('#galFormTitle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
