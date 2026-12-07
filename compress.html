@@ -502,13 +502,13 @@
             </div>
 
             <div class="preset-row" role="group" aria-label="โหมดความคมชัด">
-                <button type="button" class="preset-btn on" id="presetAutoBtn" data-preset="auto">
-                    <strong>✨ Auto (สมดุลคมชัด)</strong>
-                    <span>ปรับสัดส่วนและ FPS อัตโนมัติตามความยาวคลิป ป้องกันภาพแตก</span>
+                <button type="button" class="preset-btn on" id="presetArtBtn" data-preset="artwork">
+                    <strong>✨ คมชัด 1080p โหลดไว (แนะนำ)</strong>
+                    <span>1080p High Profile ~4 Mbps + Keyframe ทุก 1 วิ คมชัดและเล่นไว กินเน็ตน้อยลง ~45%</span>
                 </button>
-                <button type="button" class="preset-btn" id="presetArtBtn" data-preset="artwork">
-                    <strong>🎨 Artwork / UI (30fps)</strong>
-                    <span>เน้นเส้นคมชัด ล็อกสูงสุด 30fps เหมาะกับงานวาด Live2D / หน้าจอ</span>
+                <button type="button" class="preset-btn" id="presetAutoBtn" data-preset="auto">
+                    <strong>💎 คมชัดสูงสุด (ไม่จำกัดบิตเรต)</strong>
+                    <span>ใช้บิตเรตเต็มเพดานที่ตั้งไว้ (สูงสุด 20 MB)</span>
                 </button>
             </div>
 
@@ -570,7 +570,7 @@
             inspectVideoFile,
             computeCompressionPlan,
             compressVideoWebCodecs
-        } from './video-compressor.js?v=3';
+        } from './video-compressor.js?v=4';
 
         const $ = s => document.querySelector(s);
         const urlParams = new URLSearchParams(location.search);
@@ -581,7 +581,7 @@
 
         let currentFile = null;
         let currentMeta = null;
-        let currentPreset = 'auto';
+        let currentPreset = 'artwork';
         let currentTargetMB = 19.2;
         let currentResult = null;
         let resultObjectUrl = '';
@@ -631,7 +631,8 @@
             const plan = computeCompressionPlan({
                 ...currentMeta,
                 preset: currentPreset,
-                targetMB: currentTargetMB
+                targetMB: currentTargetMB,
+                maxVideoBitrate: currentPreset === 'artwork' ? 4_000_000 : 0
             });
             $('#planDimVal').textContent = `${plan.targetWidth}×${plan.targetHeight}`;
             $('#planFpsVal').textContent = `${plan.targetFps} fps`;
@@ -747,6 +748,7 @@
                 const res = await compressVideoWebCodecs(currentFile, {
                     preset: currentPreset,
                     targetMB: currentTargetMB,
+                    maxVideoBitrate: currentPreset === 'artwork' ? 4_000_000 : 0,
                     signal: abortCtrl.signal,
                     onProgress: (pct, stageText) => {
                         const p = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -842,9 +844,31 @@
                 if (!res.ok || !data?.ok || !data?.url) {
                     throw new Error(data?.error || (`HTTP ${res.status}${rawText ? ': ' + rawText.slice(0, 120) : ''}`));
                 }
+                let posterUrl = '';
+                if (currentResult.posterBlob) {
+                    btn.textContent = 'กำลังสร้างภาพปก...';
+                    try {
+                        const posterB64 = await new Promise((resolve, reject) => {
+                            const r = new FileReader();
+                            r.onerror = () => reject(new Error('POSTER_READ_ERR'));
+                            r.onload = () => resolve(String(r.result || ''));
+                            r.readAsDataURL(currentResult.posterBlob);
+                        });
+                        const stem = (currentResult.file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+                        const pRes = await fetch('/api/upload', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ filename: `${stem}-poster.jpg`, contentBase64: posterB64 })
+                        });
+                        if (pRes.ok) {
+                            const pData = await pRes.json().catch(() => null);
+                            if (pData?.ok && pData?.url) posterUrl = pData.url;
+                        }
+                    } catch (_) {}
+                }
                 box.innerHTML = '<div style="font-weight:700;color:#065f46">✓ อัปโหลดเข้า assets/ แล้ว! กำลังพากลับหน้าเพิ่มผลงาน Gallery...</div>';
                 box.classList.add('show');
-                const nextUrl = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}&uploaded=${encodeURIComponent(data.url)}`;
+                const nextUrl = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}&uploaded=${encodeURIComponent(data.url)}${posterUrl ? '&poster=' + encodeURIComponent(posterUrl) : ''}`;
                 setTimeout(() => {
                     window.location.href = nextUrl;
                 }, 450);

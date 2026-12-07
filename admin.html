@@ -8321,10 +8321,10 @@
                             <input type="checkbox" id="galCompressVid" checked>
                             <span>บีบอัดวิดีโออัตโนมัติ (เก็บเสียง)</span>
                         </label>
-                        <select class="sel" id="galVidPreset" style="width:auto;min-width:175px;padding:4px 8px;font-size:12px">
-                            <option value="720" selected>720p · สมดุล (แนะนำ)</option>
-                            <option value="540">540p · เล็กสุด</option>
-                            <option value="1080">1080p · คมชัด</option>
+                        <select class="sel" id="galVidPreset" style="width:auto;min-width:210px;padding:4px 8px;font-size:12px">
+                            <option value="1080-fast" selected>1080p · คมชัดโหลดไว (~4 Mbps · แนะนำ)</option>
+                            <option value="1080-max">1080p · คมชัดสูงสุด (≤ 20 MB)</option>
+                            <option value="720">720p · ประหยัดเน็ต (~2 Mbps)</option>
                         </select>
                         <button type="button" class="btn btn-soft btn-xs" onclick="window.location.href='./compress.html?tab='+encodeURIComponent(currentGalTab||'anim')">🎬 เปิดหน้าบีบอัดวิดีโอเต็มรูปแบบ ↗</button>
                     </div>
@@ -9472,10 +9472,14 @@
         }
 
         function getVidCompressOpts(presetVal) {
-            const p = String(presetVal || '720');
-            if (p === '540') return { maxDim: 540, videoBitsPerSecond: 650000, audioBitsPerSecond: 64000, fps: 24 };
-            if (p === '1080') return { maxDim: 1080, videoBitsPerSecond: 2000000, audioBitsPerSecond: 128000, fps: 30 };
-            return { maxDim: 720, videoBitsPerSecond: 1100000, audioBitsPerSecond: 96000, fps: 24 };
+            const p = String(presetVal || '1080-fast');
+            if (p === '720' || p === '540') {
+                return { preset: 'artwork', maxVideoBitrate: 2_000_000, maxEdgeOverride: 1280, targetMB: 19.2, maxDim: 1280, videoBitsPerSecond: 2000000, audioBitsPerSecond: 96000, fps: 30 };
+            }
+            if (p === '1080-max') {
+                return { preset: 'auto', maxVideoBitrate: 0, maxEdgeOverride: 1920, targetMB: 19.2, maxDim: 1920, videoBitsPerSecond: 5000000, audioBitsPerSecond: 128000, fps: 30 };
+            }
+            return { preset: 'artwork', maxVideoBitrate: 4_000_000, maxEdgeOverride: 1920, targetMB: 19.2, maxDim: 1920, videoBitsPerSecond: 3500000, audioBitsPerSecond: 128000, fps: 30 };
         }
 
         async function compressVideoFileWithAudio(file, opts = {}) {
@@ -9718,6 +9722,8 @@
         async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84, opts = {}) {
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let finalFile = file;
+            let vidPosterBlob = null;
+            let wcModRef = null;
             let base64Data = '';
             let uploadName = file.name || 'media.png';
             let vidMeta = { compressed: false, originalSize: file.size, finalSize: file.size, fallback: false };
@@ -9730,16 +9736,19 @@
                     let wcErrMsg = '';
                     if ('VideoEncoder' in window && 'VideoDecoder' in window && /\.(mp4|mov|m4v)$/i.test(file.name || '')) {
                         try {
-                            const wcMod = await import('./video-compressor.js?v=3');
-                            if (wcMod && typeof wcMod.compressVideoWebCodecs === 'function') {
-                                const wcRes = await wcMod.compressVideoWebCodecs(file, {
+                            wcModRef = await import('./video-compressor.js?v=4');
+                            if (wcModRef && typeof wcModRef.compressVideoWebCodecs === 'function') {
+                                const wcRes = await wcModRef.compressVideoWebCodecs(file, {
                                     preset: opts.preset || 'artwork',
                                     targetMB: opts.targetMB || 19.2,
+                                    maxVideoBitrate: opts.maxVideoBitrate,
+                                    maxEdgeOverride: opts.maxEdgeOverride || 0,
                                     onProgress: opts.onProgress
                                 });
                                 if (wcRes && wcRes.file) {
                                     const keepOrig = /\.mp4$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
                                     finalFile = keepOrig ? file : wcRes.file;
+                                    vidPosterBlob = wcRes.posterBlob || null;
                                     vidMeta = {
                                         compressed: !keepOrig,
                                         originalSize: file.size,
@@ -9774,6 +9783,14 @@
                     if (finalFile.size > 20 * 1024 * 1024 && wcErrMsg) {
                         throw new Error('บีบอัดไม่สำเร็จ (' + wcErrMsg + ') และไฟล์เดิมเกิน 20 MB');
                     }
+                }
+                if (!vidPosterBlob) {
+                    try {
+                        if (!wcModRef) wcModRef = await import('./video-compressor.js?v=4');
+                        if (wcModRef && typeof wcModRef.captureVideoPosterBlob === 'function') {
+                            vidPosterBlob = await wcModRef.captureVideoPosterBlob(finalFile, 1080, 0.88);
+                        }
+                    } catch (_) {}
                 }
                 if (finalFile.size > 20 * 1024 * 1024) {
                     throw new Error('VIDEO_TOO_LARGE');
@@ -9814,7 +9831,25 @@
                     }
                     if (res.ok) {
                         const data = await res.json().catch(() => null);
-                        if (data && data.url) return { url: data.url, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
+                        if (data && data.url) {
+                            let posterUrl = '';
+                            if (isVid && vidPosterBlob) {
+                                try {
+                                    const pB64 = await fileToBase64(vidPosterBlob);
+                                    const pStem = (uploadName.replace(/\.[^.]+$/, '') || 'video');
+                                    const pRes = await fetch('/api/upload', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ filename: `${pStem}-poster.jpg`, contentBase64: pB64 })
+                                    });
+                                    if (pRes.ok) {
+                                        const pData = await pRes.json().catch(() => null);
+                                        if (pData?.ok && pData?.url) posterUrl = pData.url;
+                                    }
+                                } catch (_) {}
+                            }
+                            return { url: data.url, posterUrl, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
+                        }
                     } else if (res.status !== 501) {
                         const rawTxt = await res.text().catch(() => '');
                         let errData = {};
@@ -10090,6 +10125,7 @@
             const view = qs.get('view');
             const tab = qs.get('tab');
             const uploaded = qs.get('uploaded');
+            const poster = qs.get('poster') || '';
             if (!view && !uploaded) return;
             adminReturnParamsApplied = true;
             if (view === 'gallery' || uploaded) {
@@ -10098,7 +10134,8 @@
                 if (uploaded) {
                     const inp = $('#galImg');
                     if (inp) inp.value = uploaded;
-                    if (typeof renderGalFormPreview === 'function') renderGalFormPreview(uploaded);
+                    if (typeof currentGalPoster !== 'undefined') currentGalPoster = poster;
+                    if (typeof renderGalFormPreview === 'function') renderGalFormPreview(uploaded, poster || uploaded);
                     if (typeof setGalVidProgress === 'function') {
                         setGalVidProgress(100, '', '✓ อัปโหลดวิดีโอเข้า assets/ แล้ว — กด "บันทึกผลงาน" เพื่อเพิ่มลงแกลอรี่ได้เลยค่ะ');
                     }
@@ -13069,10 +13106,18 @@
                     : getOrderedGalleryEntries(null, 'all', activeGalIds.size ? activeGalIds : null).map(x => x.g).slice(0, 6);
                 const spd = typeof b.speed === 'number' ? b.speed : 26;
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
-                const cards = arts.map(a => `
-                    <div class="sf-art" style="background:${a.g}">
-                        ${a.img ? (isVideoUrl(a.img) ? `<video class="sf-auto-vid" src="${esc(a.img)}#t=0.001" preload="metadata" loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>` : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`) : `<span>${esc(a.e)}</span>`}
-                    </div>`).join('');
+                const cards = arts.map(a => {
+                    const hasImg = Boolean(a.img);
+                    const isVid = hasImg && isVideoUrl(a.img);
+                    const mediaHtml = !hasImg
+                        ? `<span>${esc(a.e)}</span>`
+                        : (isVid
+                            ? (a.poster
+                                ? `<img src="${esc(a.poster)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`
+                                : `<video src="${esc(a.img)}#t=0.001" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>`)
+                            : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`);
+                    return `<div class="sf-art" style="background:${a.g}">${mediaHtml}</div>`;
+                }).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
                         <div class="sf-panel-tag">
@@ -14323,6 +14368,7 @@
         }
 
         let galEditIdx = null; // null = closed, -1 = new, >=0 = edit existing
+        let galEdPoster = '';
 
         function addGalCatPrompt() {
             const name = (prompt('ชื่อหมวดหมู่ใหม่ (เช่น Fanart, Comic):') || '').trim();
@@ -14349,6 +14395,7 @@
 
         function openGalItemEditor(realIdx) {
             galEditIdx = realIdx;
+            galEdPoster = (realIdx >= 0 && STATE.gallery[realIdx]) ? (STATE.gallery[realIdx].poster || '') : '';
             renderStorefrontCanvas();
         }
 
@@ -14357,6 +14404,7 @@
             const desc = ($('#sfGalEdDesc')?.value || '').trim();
             const cat = $('#sfGalEdCat')?.value || getGalleryCats(bMode)[0];
             const img = ($('#sfGalEdImg')?.value || '').trim();
+            const poster = (isVideoUrl(img) && galEdPoster) ? galEdPoster : undefined;
             const rating = Math.max(0, Math.min(5, Number($('#sfGalEdRating')?.value || 0)));
             const svc = getServiceById(bMode);
             if (galEditIdx === -1) {
@@ -14367,6 +14415,7 @@
                     t: title,
                     d: desc,
                     img,
+                    poster,
                     rating,
                     e: svc.icon || '🎨',
                     badge: svc.id === 'anim' ? '▶ Loop' : '',
@@ -14379,11 +14428,13 @@
                     d: desc,
                     k: cat,
                     img,
+                    poster,
                     rating
                 });
                 toast('บันทึกผลงานแล้ว');
             }
             galEditIdx = null;
+            galEdPoster = '';
             persist();
             renderStorefrontCanvas();
         }
@@ -14397,18 +14448,19 @@
             const file = input?.files?.[0];
             if (!file) return;
             const isVidInput = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
-            const presetVal = $('#galVidPreset')?.value || '720';
+            const presetVal = $('#galVidPreset')?.value || '1080-fast';
             const compressVideo = $('#galCompressVid') ? $('#galCompressVid').checked : true;
             try {
                 if (isVidInput && compressVideo) toast('กำลังบีบอัดวิดีโอ (เก็บเสียง) กรุณารอสักครู่...');
                 const vidOpts = getVidCompressOpts(presetVal);
                 const res = await uploadMediaSmart(file, 1000, 0.82, { compressVideo, ...vidOpts });
-                const { url, preview, isAsset, compressed, originalSize, finalSize, uploadWarning } = res;
+                const { url, posterUrl, preview, isAsset, compressed, originalSize, finalSize, uploadWarning } = res;
                 if ($('#sfGalEdImg')) $('#sfGalEdImg').value = url;
+                galEdPoster = posterUrl || '';
                 const prev = $('#sfGalEdPrev');
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
                 if (prev) prev.innerHTML = isVid
-                    ? `<video src="${esc(preview || url)}" controls muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>`
+                    ? `<video src="${esc(preview || url)}" ${galEdPoster ? `poster="${esc(galEdPoster)}"` : ''} controls muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>`
                     : `<img src="${esc(preview || url)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`;
                 if (uploadWarning) {
                     toast(`⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
@@ -14546,6 +14598,8 @@
                         ${items.map(({ g, realIdx }, i) => {
                 const mh = g.h || (i % 3 === 0 ? 190 : i % 3 === 1 ? 145 : 215);
                 const hasImg = Boolean(g.img);
+                const isVid = hasImg && isVideoUrl(g.img);
+                const badgeTxt = g.badge || (isVid ? '▶ วิดีโอ' : '');
                 return `
                             <div class="sf-gal-card sf-drag-item ${hasImg ? '' : 'is-emoji'}" data-gal-idx="${realIdx}" draggable="${bPreview ? 'false' : 'true'}"
                                 onclick="${bPreview ? `openSfLb(${realIdx})` : `openGalItemEditor(${realIdx})`}" style="background:${g.g};${hasImg ? '' : `height:${mh}px;`}">
@@ -14555,8 +14609,8 @@
                                         <button type="button" class="sf-gal-act del" onclick="deleteGalItemFromCard(${realIdx}, event)" title="ลบ">${uiIco('trash')}</button>
                                     </div>` : ''}
                                 ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
-                                ${g.badge ? `<span class="play-badge">${esc(g.badge)}</span>` : ''}
-                                ${hasImg ? (isVideoUrl(g.img) ? `<video class="sf-auto-vid" src="${esc(g.img)}#t=0.001" preload="metadata" loop muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
+                                ${badgeTxt ? `<span class="play-badge">${esc(badgeTxt)}</span>` : ''}
+                                ${hasImg ? (isVid ? (g.poster ? `<img src="${esc(g.poster)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">` : `<video src="${esc(g.img)}#t=0.001" preload="metadata" muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>`) : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -14576,7 +14630,7 @@
             art.style.background = a.g;
             art.innerHTML = a.img
                 ? (isVideoUrl(a.img)
-                    ? `<video src="${esc(a.img)}" controls autoplay loop playsinline style="width:100%;max-height:68vh;border-radius:var(--sf-radius)"></video>`
+                    ? `<video src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls autoplay loop playsinline preload="auto" style="width:100%;max-height:68vh;border-radius:var(--sf-radius)"></video>`
                     : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`)
                 : `<span>${esc(a.e)}</span>`;
             const lbTitle = $('#sfLbTitle');
@@ -15638,7 +15692,7 @@
         }
 
         /* ================= 6. DATA PAGE: GALLERY ================= */
-        let currentGalTab = 'draw', editingGalId = null, galAdminCat = 'all';
+        let currentGalTab = 'draw', editingGalId = null, galAdminCat = 'all', currentGalPoster = '';
 
         function setGalTab(mode, btn) {
             currentGalTab = mode;
@@ -15680,7 +15734,7 @@
                         <div style="font-size:11.5px;font-weight:700;color:#111827">${isVid ? `${uiIco('video')} ตัวอย่างวิดีโอ` : `${uiIco('image')} ตัวอย่างภาพผลงาน`}</div>
                         <div style="font-size:10.5px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${src.startsWith('data:') ? 'รูปที่อัปโหลดในเครื่อง' : esc(src)}</div>
                     </div>
-                    <button type="button" class="btn btn-danger btn-xs" onclick="$('#galImg').value='';renderGalFormPreview('')">ลบภาพ</button>
+                    <button type="button" class="btn btn-danger btn-xs" onclick="$('#galImg').value='';currentGalPoster='';renderGalFormPreview('')">ลบภาพ</button>
                 </div>`;
         }
 
@@ -15718,11 +15772,12 @@
             if (!file) return;
             const isVidInput = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             const compressVideo = $('#galCompressVid') ? $('#galCompressVid').checked : true;
-            const presetVal = $('#galVidPreset')?.value || '720';
+            const presetVal = $('#galVidPreset')?.value || '1080-fast';
+            const resLbl = presetVal.startsWith('720') ? '720p' : '1080p';
             const vidOpts = getVidCompressOpts(presetVal);
             try {
                 if (isVidInput) {
-                    setGalVidProgress(compressVideo ? 2 : 95, compressVideo ? `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...` : 'กำลังอัปโหลดวิดีโอ...');
+                    setGalVidProgress(compressVideo ? 2 : 95, compressVideo ? `กำลังบีบอัดวิดีโอ (${resLbl} · เก็บเสียง)...` : 'กำลังอัปโหลดวิดีโอ...');
                 } else {
                     setGalVidProgress(null);
                 }
@@ -15732,16 +15787,17 @@
                     onProgress: pct => {
                         if (!isVidInput) return;
                         if (pct >= 100) setGalVidProgress(100, 'กำลังอัปโหลดขึ้น GitHub assets/...');
-                        else setGalVidProgress(pct, `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...`);
+                        else setGalVidProgress(pct, `กำลังบีบอัดวิดีโอ (${resLbl} · เก็บเสียง)...`);
                     }
                 });
-                const { url, preview, isAsset, compressed, originalSize, finalSize, fallback, uploadWarning } = res;
+                const { url, posterUrl, preview, isAsset, compressed, originalSize, finalSize, fallback, uploadWarning } = res;
                 $('#galImg').value = url;
-                renderGalFormPreview(url, preview);
+                currentGalPoster = posterUrl || '';
+                renderGalFormPreview(url, currentGalPoster || preview);
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
                 if (isVid && compressed) {
                     const pctSaved = originalSize > 0 ? Math.max(1, Math.round((1 - finalSize / originalSize) * 100)) : 0;
-                    const msg = `บีบอัดสำเร็จ ${fmtBytes(originalSize)} → ${fmtBytes(finalSize)} (-${pctSaved}%) · เก็บเสียงแล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`;
+                    const msg = `บีบอัดสำเร็จ ${fmtBytes(originalSize)} → ${fmtBytes(finalSize)} (-${pctSaved}%) · เก็บเสียง${currentGalPoster ? ' + ภาพปก' : ''}แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`;
                     setGalVidProgress(100, '', msg);
                     toast('บีบอัดและอัปโหลดวิดีโอเข้า assets/ แล้ว');
                 } else if (isVid && fallback) {
@@ -15762,7 +15818,7 @@
             } catch (err) {
                 let errText = 'อัปโหลดไฟล์ไม่สำเร็จ: ' + (err?.message || 'เกิดข้อผิดพลาด');
                 if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') errText = 'วิดีโอ MP4/WebM/MOV กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ';
-                else if (err?.message === 'VIDEO_TOO_LARGE') errText = 'วิดีโอใหญ่เกิน 20 MB กรุณาลองเลือก 540p หรือย่อความยาวคลิปค่ะ';
+                else if (err?.message === 'VIDEO_TOO_LARGE') errText = 'วิดีโอใหญ่เกิน 20 MB กรุณาลองเลือก 720p · ประหยัดเน็ต หรือย่อความยาวคลิปค่ะ';
                 else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') errText = 'ไม่รองรับนามสกุลวิดีโอนี้ (รองรับ .mp4 / .mov / .webm)';
                 setGalVidProgress(100, '', errText, true);
                 toast(errText);
@@ -15775,10 +15831,13 @@
             const t = $('#galTitle').value.trim();
             const badgeVal = currentGalTab === 'anim' ? $('#galBadge').value.trim() : '';
             const rating = Math.max(0, Math.min(5, Number($('#galRating')?.value || 0)));
+            const imgUrl = $('#galImg').value.trim();
+            const isVid = typeof isVideoUrl === 'function' && isVideoUrl(imgUrl);
             const item = {
                 id: editingGalId || Date.now(), mode: currentGalTab, t,
                 k: $('#galCat').value, e: $('#galEmo').value.trim() || '✨',
-                img: $('#galImg').value.trim(),
+                img: imgUrl,
+                poster: (isVid && currentGalPoster) ? currentGalPoster : undefined,
                 rating,
                 g: currentGalTab === 'anim' ? 'linear-gradient(160deg,#cfeafd,#e8f8c9)' : 'linear-gradient(160deg,#bde2f8,#fffbd6)',
                 d: $('#galDesc').value.trim(),
@@ -15799,6 +15858,7 @@
             const item = STATE.gallery.find(x => String(x.id) === String(id));
             if (!item) return;
             editingGalId = item.id;
+            currentGalPoster = item.poster || '';
             $('#galFormTitle').textContent = 'แก้ไขผลงาน: ' + (item.t || ('#' + normGalCat(item)));
             $('#galCancelEdit').style.display = 'inline-flex';
             $('#galTitle').value = item.t || '';
@@ -15808,12 +15868,13 @@
             if ($('#galRating')) $('#galRating').value = String(Number(item.rating) || 0);
             $('#galDesc').value = item.d || '';
             $('#galBadge').value = item.badge || '';
-            renderGalFormPreview(item.img || '');
+            renderGalFormPreview(item.img || '', item.poster || '');
             $('#galFormTitle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
         function resetGalForm() {
             editingGalId = null;
+            currentGalPoster = '';
             $('#galFormTitle').textContent = 'เพิ่มผลงานใหม่';
             $('#galCancelEdit').style.display = 'none';
             $('#galTitle').value = '';
@@ -16000,11 +16061,14 @@
                 const isVid = g.img && typeof isVideoUrl === 'function' && isVideoUrl(g.img);
                 const rating = Number(g.rating) || 0;
                 const safeId = esc(String(g.id));
+                const vidThumbSrc = isVid && !g.poster && !/^data:/i.test(g.img) && !String(g.img).includes('#')
+                    ? `${esc(g.img)}#t=0.001`
+                    : esc(g.img);
                 return `
                 <div class="art-card">
                     <div class="art-thumb" style="background:${g.g}">
                         <span class="art-tag">${esc(g.badge || ('#' + normGalCat(g)))}</span>
-                        ${g.img ? (isVid ? `<video src="${esc(g.img)}" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}">`) : esc(g.e)}
+                        ${g.img ? (isVid ? (g.poster ? `<img src="${esc(g.poster)}" alt="${esc(g.t)}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover">` : `<video src="${vidThumbSrc}" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>`) : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async">`) : esc(g.e)}
                     </div>
                     <div class="art-body">
                         <div class="gal-star-bar" title="ให้ดาวเพื่อจัดเรียง (ไม่แสดงหน้าร้าน)">

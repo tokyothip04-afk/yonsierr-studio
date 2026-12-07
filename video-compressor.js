@@ -69,7 +69,8 @@ export function computeCompressionPlan({
     preset = 'auto',
     targetMB = 19.2,
     retryFactor = 1,
-    maxEdgeOverride = 0
+    maxEdgeOverride = 0,
+    maxVideoBitrate
 }) {
     const safeDur = Math.max(0.5, Number(duration) || 1);
     const clampedTargetMB = Math.min(20, Math.max(1, Number(targetMB) || 19.2));
@@ -91,9 +92,14 @@ export function computeCompressionPlan({
     const reservedAudioBitrate = canPassthroughAac
         ? Math.min(160_000, Math.round(audioBitrateEst > 0 ? audioBitrateEst : audioBitrate))
         : audioBitrate;
-    const videoBitrate = Math.max(300_000, totalBitrate - reservedAudioBitrate);
-
+    const rawVideoBitrate = Math.max(300_000, totalBitrate - reservedAudioBitrate);
     const isArtwork = preset === 'artwork';
+    const effectiveMaxBitrate = maxVideoBitrate === undefined
+        ? (isArtwork ? 4_000_000 : 0)
+        : Number(maxVideoBitrate || 0);
+    const capBps = effectiveMaxBitrate > 0 ? Math.max(300_000, Math.round(effectiveMaxBitrate)) : 0;
+    const videoBitrate = capBps > 0 ? Math.min(rawVideoBitrate, capBps) : rawVideoBitrate;
+
     let maxLongEdge;
     let targetFps;
 
@@ -387,6 +393,67 @@ async function pickVideoEncoderConfig(width, height, bitrate, framerate) {
     throw new Error('VIDEO_ENCODER_UNSUPPORTED');
 }
 
+async function captureCanvasPosterBlob(srcCanvas, w, h, maxEdge = 1080, quality = 0.88) {
+    const longEdge = Math.max(w || 1, h || 1);
+    const scale = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
+    const pw = Math.max(2, Math.round((w || 2) * scale));
+    const ph = Math.max(2, Math.round((h || 2) * scale));
+    const outCanvas = (typeof OffscreenCanvas !== 'undefined')
+        ? new OffscreenCanvas(pw, ph)
+        : Object.assign(document.createElement('canvas'), { width: pw, height: ph });
+    const octx = outCanvas.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(srcCanvas, 0, 0, pw, ph);
+    if (typeof outCanvas.convertToBlob === 'function') {
+        return await outCanvas.convertToBlob({ type: 'image/jpeg', quality });
+    }
+    return await new Promise(resolve => outCanvas.toBlob(b => resolve(b || null), 'image/jpeg', quality));
+}
+
+export async function captureVideoPosterBlob(file, maxEdge = 1080, quality = 0.88) {
+    if (!file) return null;
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = url + '#t=0.05';
+    try {
+        await new Promise((resolve, reject) => {
+            const t = setTimeout(() => reject(new Error('POSTER_TIMEOUT')), 5000);
+            const done = () => { clearTimeout(t); resolve(); };
+            video.onloadeddata = done;
+            video.onseeked = done;
+            video.onerror = () => { clearTimeout(t); reject(new Error('POSTER_ERR')); };
+        });
+        const vw = video.videoWidth || 0;
+        const vh = video.videoHeight || 0;
+        if (!vw || !vh) return null;
+        const longEdge = Math.max(vw, vh);
+        const scale = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
+        const pw = Math.max(2, Math.round(vw * scale));
+        const ph = Math.max(2, Math.round(vh * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = pw;
+        canvas.height = ph;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(video, 0, 0, pw, ph);
+        return await new Promise(resolve => canvas.toBlob(b => resolve(b || null), 'image/jpeg', quality));
+    } catch (_) {
+        return null;
+    } finally {
+        try {
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+        } catch (_) {}
+        URL.revokeObjectURL(url);
+    }
+}
+
 async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
     const { Muxer, ArrayBufferTarget } = await loadMediaLibs();
     const { videoTrack, audioTrack, videoSamples, audioSamples, videoDescription, audioDescription, meta } = parsed;
@@ -511,10 +578,11 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
         const minFrameIntervalUs = (meta.origFps > plan.targetFps)
             ? Math.floor(1_000_000 / plan.targetFps)
             : 0;
-        const keyFrameEveryN = Math.max(1, plan.targetFps * 2);
+        const keyFrameEveryN = Math.max(1, Math.round(plan.targetFps));
         let lastKeptTsUs = -Infinity;
         let encodedFrameIdx = 0;
         let decodedCount = 0;
+        let posterPromise = null;
 
         videoDecoder = new VideoDecoder({
             output: frame => {
@@ -546,6 +614,10 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
                         ctx.drawImage(frame, 0, 0, w, h);
                     }
                     ctx.restore();
+
+                    if (encodedFrameIdx === 0 && !posterPromise) {
+                        posterPromise = captureCanvasPosterBlob(canvas, w, h, 1080, 0.88).catch(() => null);
+                    }
 
                     const scaledFrame = new VideoFrame(canvas, {
                         timestamp: ts,
@@ -684,7 +756,8 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
             onProgress(95, 'กำลังจัดแพ็กเกจไฟล์ MP4 (FastStart)...');
         }
         muxer.finalize();
-        return muxerTarget.buffer;
+        const posterBlob = posterPromise ? await posterPromise.catch(() => null) : null;
+        return { buffer: muxerTarget.buffer, posterBlob };
     } finally {
         try { if (videoDecoder && videoDecoder.state !== 'closed') videoDecoder.close(); } catch (_) {}
         try { if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close(); } catch (_) {}
@@ -697,7 +770,14 @@ export async function compressVideoWebCodecs(file, options = {}) {
     if (!isWebCodecsSupported()) {
         throw new Error('WEBCODECS_UNSUPPORTED');
     }
-    const { preset = 'auto', targetMB = 19.2, onProgress, signal } = options;
+    const {
+        preset = 'auto',
+        targetMB = 19.2,
+        maxVideoBitrate,
+        maxEdgeOverride = 0,
+        onProgress,
+        signal
+    } = options;
     const t0 = performance.now();
 
     if (typeof onProgress === 'function') onProgress(3, 'กำลังอ่านข้อมูลวิดีโอ...');
@@ -707,10 +787,12 @@ export async function compressVideoWebCodecs(file, options = {}) {
     let plan = computeCompressionPlan({
         ...parsed.meta,
         preset,
-        targetMB
+        targetMB,
+        maxEdgeOverride,
+        maxVideoBitrate
     });
 
-    let buffer = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
+    let { buffer, posterBlob } = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
     let retried = false;
 
     // Auto-Retry Size Guard: strictly guarantee <= 20 MB
@@ -723,9 +805,12 @@ export async function compressVideoWebCodecs(file, options = {}) {
             preset,
             targetMB,
             retryFactor: 0.82,
-            maxEdgeOverride: lowerEdge
+            maxEdgeOverride: lowerEdge,
+            maxVideoBitrate: Math.round((plan.videoBitrate || 4_000_000) * 0.82)
         });
-        buffer = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
+        const retryRes = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
+        buffer = retryRes.buffer;
+        posterBlob = retryRes.posterBlob || posterBlob;
     }
 
     if (typeof onProgress === 'function') onProgress(100, 'เสร็จสิ้น!');
@@ -735,6 +820,7 @@ export async function compressVideoWebCodecs(file, options = {}) {
 
     return {
         blob,
+        posterBlob,
         file: outFile,
         originalSize: file.size,
         finalSize: blob.size,
