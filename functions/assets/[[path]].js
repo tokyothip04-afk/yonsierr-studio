@@ -94,7 +94,13 @@ export async function onRequest({ request, env, next, waitUntil }) {
     return assetRes;
   }
 
-  const total = Number(assetRes.headers.get('Content-Length') || 0);
+  let total = Number(assetRes.headers.get('Content-Length') || 0);
+  let buf = null;
+  if (!(total > 0)) {
+    buf = await assetRes.arrayBuffer();
+    total = buf.byteLength;
+  }
+
   const etag = assetRes.headers.get('ETag');
   const baseHeaders = new Headers({
     'Content-Type': mime,
@@ -105,45 +111,32 @@ export async function onRequest({ request, env, next, waitUntil }) {
   if (etag) baseHeaders.set('ETag', etag);
 
   const rangeHeader = request.headers.get('Range');
-  if (request.method === 'HEAD') {
-    try { await assetRes.body.cancel(); } catch {}
-    if (total > 0 && rangeHeader) {
-      const parsed = parseByteRange(rangeHeader, total);
-      if (parsed && parsed.error === 416) {
-        baseHeaders.set('Content-Range', `bytes */${total}`);
-        return new Response(null, { status: 416, headers: baseHeaders });
-      }
-      if (parsed) {
-        baseHeaders.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${total}`);
-        baseHeaders.set('Content-Length', String(parsed.end - parsed.start + 1));
-        return new Response(null, { status: 206, headers: baseHeaders });
-      }
-    }
-    if (total > 0) baseHeaders.set('Content-Length', String(total));
-    return new Response(null, { status: 200, headers: baseHeaders });
-  }
+  const parsed = rangeHeader ? parseByteRange(rangeHeader, total) : null;
 
-  if (!rangeHeader || total <= 0) {
-    if (total > 0) baseHeaders.set('Content-Length', String(total));
-    return new Response(assetRes.body, { status: 200, headers: baseHeaders });
-  }
-
-  const parsed = parseByteRange(rangeHeader, total);
-  if (!parsed) {
-    baseHeaders.set('Content-Length', String(total));
-    return new Response(assetRes.body, { status: 200, headers: baseHeaders });
-  }
-  if (parsed.error === 416) {
-    try { await assetRes.body.cancel(); } catch {}
+  if (parsed && parsed.error === 416) {
+    if (!buf) { try { await assetRes.body.cancel(); } catch {} }
     baseHeaders.set('Content-Range', `bytes */${total}`);
     return new Response(null, { status: 416, headers: baseHeaders });
   }
 
-  const { start, end } = parsed;
-  const sliceLen = end - start + 1;
-  baseHeaders.set('Content-Range', `bytes ${start}-${end}/${total}`);
-  baseHeaders.set('Content-Length', String(sliceLen));
+  if (parsed) {
+    const { start, end } = parsed;
+    const sliceLen = end - start + 1;
+    baseHeaders.set('Content-Range', `bytes ${start}-${end}/${total}`);
+    baseHeaders.set('Content-Length', String(sliceLen));
+    if (request.method === 'HEAD') {
+      if (!buf) { try { await assetRes.body.cancel(); } catch {} }
+      return new Response(null, { status: 206, headers: baseHeaders });
+    }
+    const body = buf ? buf.slice(start, end + 1) : sliceByteStream(assetRes.body, start, end, waitUntil);
+    buf = null;
+    return new Response(body, { status: 206, headers: baseHeaders });
+  }
 
-  const slicedStream = sliceByteStream(assetRes.body, start, end, waitUntil);
-  return new Response(slicedStream, { status: 206, headers: baseHeaders });
+  baseHeaders.set('Content-Length', String(total));
+  if (request.method === 'HEAD') {
+    if (!buf) { try { await assetRes.body.cancel(); } catch {} }
+    return new Response(null, { status: 200, headers: baseHeaders });
+  }
+  return new Response(buf || assetRes.body, { status: 200, headers: baseHeaders });
 }
