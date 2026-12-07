@@ -3424,6 +3424,174 @@
         .vb-block.vb-w1 .sf-prof-socials {
             justify-content: center;
         }
+        .ys-boot-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9998;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background:
+                radial-gradient(520px 380px at 18% 18%, rgba(196, 232, 137, .28) 0%, transparent 68%),
+                radial-gradient(480px 360px at 84% 16%, rgba(255, 243, 160, .42) 0%, transparent 66%),
+                radial-gradient(520px 420px at 78% 82%, rgba(158, 202, 230, .34) 0%, transparent 68%),
+                rgba(248, 253, 255, .94);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: opacity .26s ease;
+        }
+        .ys-boot-overlay.ys-boot-fadeout {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .ys-boot-screen {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 68vh;
+            padding: 28px 16px;
+        }
+        .ys-boot-card {
+            width: 100%;
+            max-width: 296px;
+            padding: 28px 24px 24px;
+            border-radius: 26px;
+            background: rgba(255, 255, 255, .88);
+            border: 1.5px solid rgba(255, 255, 255, .96);
+            box-shadow: 0 18px 46px rgba(95, 166, 214, .16), 0 4px 14px rgba(47, 107, 87, .06);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            text-align: center;
+        }
+        .ys-boot-orb {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 14px;
+            border-radius: 22px;
+            background: linear-gradient(135deg, #dff2fe 0%, #fff6be 52%, #e3f7c4 100%);
+            border: 1.5px solid rgba(255, 255, 255, .95);
+            box-shadow: 0 10px 22px rgba(95, 166, 214, .18), inset 0 2px 6px rgba(255, 255, 255, .8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: ysBootFloat 2.4s ease-in-out infinite;
+        }
+        .ys-boot-orb::after {
+            content: '';
+            position: absolute;
+            inset: -7px;
+            border-radius: 27px;
+            border: 2px dashed rgba(95, 166, 214, .48);
+            animation: ysBootSpin 9s linear infinite;
+            pointer-events: none;
+        }
+        .ys-boot-spark {
+            font-size: 25px;
+            line-height: 1;
+            color: var(--jade, #2f6b57);
+            text-shadow: 0 2px 8px rgba(140, 198, 63, .35);
+        }
+        .ys-boot-brand {
+            display: inline-block;
+            padding: 3px 11px;
+            border-radius: 999px;
+            background: var(--sky-mist, #e6f3fb);
+            border: 1px solid rgba(95, 166, 214, .28);
+            color: var(--jade, #2f6b57);
+            font-family: 'Comfortaa', 'Mali', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .04em;
+            margin-bottom: 10px;
+        }
+        .ys-boot-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--ink, #34505f);
+            margin-bottom: 4px;
+        }
+        .ys-boot-sub {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--ink-soft, #6f8a9c);
+            margin-bottom: 16px;
+        }
+        .ys-boot-bar {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(166, 206, 234, .26);
+            overflow: hidden;
+            position: relative;
+            margin-bottom: 13px;
+        }
+        .ys-boot-bar-fill {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: -42%;
+            width: 48%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--sky-deep, #5fa6d6), var(--lime-deep, #8cc63f), var(--lemon-deep, #f5c842));
+            animation: ysBootSlide 1.35s ease-in-out infinite;
+        }
+        .ys-boot-dots {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .ys-boot-dots i {
+            display: block;
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            animation: ysBootDot 1.1s ease-in-out infinite;
+        }
+        .ys-boot-dots i:nth-child(1) {
+            background: var(--sky-deep, #5fa6d6);
+            animation-delay: 0s;
+        }
+        .ys-boot-dots i:nth-child(2) {
+            background: var(--lime-deep, #8cc63f);
+            animation-delay: .16s;
+        }
+        .ys-boot-dots i:nth-child(3) {
+            background: var(--lemon-deep, #f5c842);
+            animation-delay: .32s;
+        }
+        .ys-gal-hydrating {
+            margin: 14px auto 4px;
+            width: fit-content;
+            padding: 8px 15px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, .86);
+            border: 1px solid rgba(166, 206, 234, .55);
+            box-shadow: 0 6px 16px rgba(95, 166, 214, .12);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--ink-soft, #6f8a9c);
+        }
+        @keyframes ysBootFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+        @keyframes ysBootSpin {
+            to { transform: rotate(360deg); }
+        }
+        @keyframes ysBootSlide {
+            0% { left: -45%; width: 42%; }
+            50% { left: 28%; width: 54%; }
+            100% { left: 105%; width: 42%; }
+        }
+        @keyframes ysBootDot {
+            0%, 80%, 100% { transform: scale(.72); opacity: .45; }
+            40% { transform: scale(1.18); opacity: 1; }
+        }
 
         .pill-badge {
             display: inline-block;
@@ -4092,6 +4260,8 @@
         let cloudPushPending = false;
         let cloudSyncIsAdmin = false;
         let cloudSyncListenersBound = false;
+        let cloudHydratingFull = false;
+        let cloudFullHydratePromise = null;
         const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('yonsierr_state_sync') : null;
 
         function mergeLoadedState(parsed) {
@@ -4581,9 +4751,28 @@
                 cloudAuthed = true;
                 $('#adminAuthGate')?.classList.remove('open');
                 if ($('#adminLogoutBtn')) $('#adminLogoutBtn').style.display = '';
-                await pullCloudState(true);
-                startCloudAutoSync(true);
-                toast('เข้าสู่ระบบหลังบ้านแล้ว');
+                showAdminBootLoader();
+                try {
+                    const [cached, meta] = await Promise.all([
+                        idbReadStateCache('admin'),
+                        fetch('/api/state?meta=1', { cache: 'no-store' }).then(r => r.ok ? r.json().catch(() => null) : null).catch(() => null)
+                    ]);
+                    if (cached && cached.state && Array.isArray(cached.state.orders) && meta && meta.ok && meta.updatedAt && cached.updatedAt === meta.updatedAt) {
+                        STATE = mergeLoadedState(cached.state);
+                        lastCloudUpdatedAt = cached.updatedAt;
+                        if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
+                        if (typeof updateNavBadges === 'function') updateNavBadges();
+                        if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
+                        if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
+                        if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                    } else {
+                        await pullCloudState(true);
+                    }
+                    startCloudAutoSync(true);
+                    toast('เข้าสู่ระบบหลังบ้านแล้ว');
+                } finally {
+                    hideAdminBootLoader();
+                }
             } catch (_) {
                 if (errEl) errEl.textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ';
             } finally {
@@ -4648,17 +4837,22 @@
             } catch (_) {}
         }
 
-        async function pullCloudState(isAdminMode = false) {
-            const res = await fetch('/api/state', { cache: 'no-store' });
+        async function pullCloudState(isAdminMode = false, opts = {}) {
+            const useLite = Boolean(opts && opts.lite);
+            const silentHome = Boolean(opts && opts.silentHome);
+            const res = await fetch(useLite ? '/api/state?lite=1' : '/api/state', { cache: 'no-store' });
             if (!res.ok) return false;
             const data = await res.json().catch(() => null);
             if (!data || !data.ok) return false;
             cloudMode = true;
             if (data.updatedAt) lastCloudUpdatedAt = data.updatedAt;
+            const isLiteResp = Boolean(data.isLite);
             if (data.hasData && data.state) {
                 STATE = mergeLoadedState(data.state);
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) { try { localStorage.removeItem(STORAGE_KEY); } catch (_2) {} }
-                idbWriteStateCache(isAdminMode ? 'admin' : 'public', { state: STATE, updatedAt: lastCloudUpdatedAt });
+                if (!isLiteResp) {
+                    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) { try { localStorage.removeItem(STORAGE_KEY); } catch (_2) {} }
+                    idbWriteStateCache(isAdminMode ? 'admin' : 'public', { state: STATE, updatedAt: lastCloudUpdatedAt });
+                }
                 if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
                     const rb = getRenderBanners();
                     if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
@@ -4677,18 +4871,41 @@
             }
             if (typeof renderBuilder === 'function' && !$('#adminAuthGate')) {
                 if (typeof ensureValidActiveMode === 'function') ensureValidActiveMode();
-                renderBuilder();
+                const onHome = typeof bPage === 'undefined' || bPage === 'home';
+                const lbOpen = Boolean($('#sfLightbox')?.classList.contains('open'));
+                if (silentHome && onHome) {
+                    // Home already rendered from lite payload; keep scroll & carousel steady
+                } else if (silentHome && lbOpen) {
+                    window._pendingFullGalRerender = true;
+                    document.querySelectorAll('.ys-gal-hydrating').forEach(el => el.remove());
+                } else {
+                    renderBuilder();
+                }
             } else {
                 if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
                 if (typeof updateNavBadges === 'function') updateNavBadges();
                 if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
+                if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                 if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
             }
             return true;
         }
 
+        function hydrateFullPublicStateInBackground() {
+            if (cloudFullHydratePromise) return cloudFullHydratePromise;
+            cloudHydratingFull = true;
+            cloudFullHydratePromise = pullCloudState(false, { lite: false, silentHome: true })
+                .catch(() => false)
+                .finally(() => {
+                    cloudHydratingFull = false;
+                    cloudFullHydratePromise = null;
+                    document.querySelectorAll('.ys-gal-hydrating').forEach(el => el.remove());
+                });
+            return cloudFullHydratePromise;
+        }
+
         async function checkCloudUpdates(isAdminMode = false) {
-            if (!cloudMode || cloudSyncInFlight || cloudPushPending) return;
+            if (!cloudMode || cloudSyncInFlight || cloudPushPending || cloudHydratingFull) return;
             if (isAdminMode && !cloudAuthed) return;
             if (document.visibilityState === 'hidden') return;
             if (isUserTypingNow()) return;
@@ -4727,9 +4944,23 @@
             }
         }
 
+        function showAdminBootLoader() {
+            const el = $('#adminBootLoader');
+            if (!el) return;
+            el.classList.remove('ys-boot-fadeout');
+            el.style.display = 'flex';
+        }
+
         function hideAdminBootLoader() {
             const el = $('#adminBootLoader');
-            if (el) el.style.display = 'none';
+            if (!el || el.style.display === 'none') return;
+            el.classList.add('ys-boot-fadeout');
+            setTimeout(() => {
+                if (el.classList.contains('ys-boot-fadeout')) {
+                    el.style.display = 'none';
+                    el.classList.remove('ys-boot-fadeout');
+                }
+            }, 250);
         }
 
         async function cloudBootstrap() {
@@ -4744,8 +4975,12 @@
                     if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
                 };
                 try {
-                    const authRes = await fetch('/api/auth', { cache: 'no-store' });
-                    if (!authRes.ok) { renderAdminNow(); return; } // Local http.server fallback
+                    const [authRes, cached, meta] = await Promise.all([
+                        fetch('/api/auth', { cache: 'no-store' }).catch(() => null),
+                        idbReadStateCache('admin'),
+                        fetch('/api/state?meta=1', { cache: 'no-store' }).then(r => r.ok ? r.json().catch(() => null) : null).catch(() => null)
+                    ]);
+                    if (!authRes || !authRes.ok) { renderAdminNow(); return; } // Local http.server fallback
                     const auth = await authRes.json().catch(() => null);
                     if (!auth || !auth.ok) { renderAdminNow(); return; }
                     cloudMode = true;
@@ -4762,11 +4997,7 @@
                     }
                     cloudAuthed = true;
                     if ($('#adminLogoutBtn')) $('#adminLogoutBtn').style.display = '';
-                    const [cached, meta] = await Promise.all([
-                        idbReadStateCache('admin'),
-                        fetch('/api/state?meta=1', { cache: 'no-store' }).then(r => r.ok ? r.json().catch(() => null) : null).catch(() => null)
-                    ]);
-                    if (cached && cached.state && meta && meta.ok && meta.updatedAt && cached.updatedAt === meta.updatedAt) {
+                    if (cached && cached.state && Array.isArray(cached.state.orders) && meta && meta.ok && meta.updatedAt && cached.updatedAt === meta.updatedAt) {
                         STATE = mergeLoadedState(cached.state);
                         lastCloudUpdatedAt = cached.updatedAt;
                         if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
@@ -4776,7 +5007,6 @@
                         renderAdminNow();
                     } else {
                         await pullCloudState(true);
-                        if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                     }
                     startCloudAutoSync(true);
                 } catch (_) {
@@ -4785,9 +5015,13 @@
                     hideAdminBootLoader();
                 }
             } else {
+                const idbPromise = idbReadStateCache('public');
+                const metaPromise = fetch('/api/state?meta=1', { cache: 'no-store' })
+                    .then(r => r.ok ? r.json().catch(() => null) : null)
+                    .catch(() => null);
                 let renderedCached = false;
                 try {
-                    const cached = await idbReadStateCache('public');
+                    const cached = await idbPromise;
                     if (cached && cached.state) {
                         STATE = mergeLoadedState(cached.state);
                         lastCloudUpdatedAt = cached.updatedAt || '';
@@ -4800,15 +5034,21 @@
                         if (typeof renderBuilder === 'function') renderBuilder();
                         renderedCached = true;
                     }
-                    const metaRes = await fetch('/api/state?meta=1', { cache: 'no-store' });
-                    if (metaRes.ok) {
-                        const meta = await metaRes.json().catch(() => null);
+                    if (renderedCached) {
+                        const meta = await metaPromise;
                         if (meta && meta.ok) {
                             cloudMode = true;
-                            if (!renderedCached || !meta.updatedAt || meta.updatedAt !== lastCloudUpdatedAt) {
+                            if (!meta.updatedAt || meta.updatedAt !== lastCloudUpdatedAt) {
                                 await pullCloudState(false);
                             }
                             startCloudAutoSync(false);
+                            return;
+                        }
+                    } else {
+                        const pulledLite = await pullCloudState(false, { lite: true }).catch(() => false);
+                        if (pulledLite) {
+                            startCloudAutoSync(false);
+                            setTimeout(() => hydrateFullPublicStateInBackground(), 50);
                             return;
                         }
                     }
@@ -7046,6 +7286,7 @@
                             </div>`;
             }).join('')}
                     </div>
+                    ${(typeof cloudHydratingFull !== 'undefined' && cloudHydratingFull && !$('#adminAuthGate')) ? '<div class="ys-gal-hydrating"><span class="ys-boot-dots"><i></i><i></i><i></i></span> กำลังโหลดผลงานทั้งหมด...</div>' : ''}
                     <p class="sf-foot" style="margin-top:8px">แตะที่ผลงานเพื่อดูภาพขยาย / ตัวอย่าง ✧</p>
                 </div>`;
         }
@@ -7077,6 +7318,10 @@
             $('#sfLightbox').classList.remove('open');
             const art = $('#sfLbArt');
             if (art) art.innerHTML = '';
+            if (window._pendingFullGalRerender && typeof renderBuilder === 'function') {
+                window._pendingFullGalRerender = false;
+                renderBuilder();
+            }
         }
         function stepSfLb(d) {
             const list = getOrderedGalleryEntries(bMode, bGalFilter).map(x => x.realIdx);
@@ -7291,7 +7536,15 @@
         document.addEventListener('DOMContentLoaded', () => {
             const win = $('#sfWindow');
             if (win && (location.protocol === 'http:' || location.protocol === 'https:')) {
-                win.innerHTML = '<div style="padding:56px 20px;text-align:center;color:var(--ink-soft);font-size:13px;font-weight:600">✦ กำลังโหลดข้อมูลร้าน...</div>';
+                win.innerHTML = '<div class="ys-boot-screen">'
+                    + '<div class="ys-boot-card">'
+                    + '<div class="ys-boot-orb"><span class="ys-boot-spark">✦</span></div>'
+                    + '<div class="ys-boot-brand">yonsierr.art</div>'
+                    + '<div class="ys-boot-title">กำลังจัดเตรียมหน้าร้าน...</div>'
+                    + '<div class="ys-boot-sub">รอสักครู่นะคะ ✦</div>'
+                    + '<div class="ys-boot-bar"><div class="ys-boot-bar-fill"></div></div>'
+                    + '<div class="ys-boot-dots"><i></i><i></i><i></i></div>'
+                    + '</div></div>';
             }
             if (typeof cloudBootstrap === 'function') {
                 cloudBootstrap();
