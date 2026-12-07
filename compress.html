@@ -807,22 +807,40 @@
             if (abortCtrl) abortCtrl.abort();
         });
 
+        async function fileToRawBase64Blob(file) {
+            const dataUrl = await new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+                r.onload = () => resolve(String(r.result || ''));
+                r.readAsDataURL(file);
+            });
+            const commaIdx = dataUrl.indexOf(',');
+            const rawB64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+            return new Blob([rawB64], { type: 'text/plain; charset=utf-8' });
+        }
+
         // Direct upload to GitHub assets/ when logged in as admin
         $('#uploadAssetBtn').addEventListener('click', async () => {
             if (!currentResult || !adminAuthenticated) return;
             const btn = $('#uploadAssetBtn');
             const box = $('#uploadResultBox');
+            showError('');
+            box.classList.remove('show');
+            box.innerHTML = '';
             btn.disabled = true;
             btn.textContent = 'กำลังอัปโหลด...';
             try {
-                const res = await fetch('/api/upload?filename=' + encodeURIComponent(currentResult.file.name), {
+                const b64Blob = await fileToRawBase64Blob(currentResult.file);
+                const res = await fetch('/api/upload?filename=' + encodeURIComponent(currentResult.file.name) + '&encoding=base64', {
                     method: 'POST',
-                    headers: { 'Content-Type': currentResult.file.type || 'video/mp4' },
-                    body: currentResult.file
+                    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                    body: b64Blob
                 });
-                const data = await res.json().catch(() => null);
+                const rawText = await res.text();
+                let data = null;
+                try { data = JSON.parse(rawText); } catch (_) {}
                 if (!res.ok || !data?.ok || !data?.url) {
-                    throw new Error(data?.error || ('HTTP ' + res.status));
+                    throw new Error(data?.error || (`HTTP ${res.status}${rawText ? ': ' + rawText.slice(0, 120) : ''}`));
                 }
                 box.innerHTML = '<div style="font-weight:700;color:#065f46">✓ อัปโหลดเข้า assets/ แล้ว! กำลังพากลับหน้าเพิ่มผลงาน Gallery...</div>';
                 box.classList.add('show');
@@ -831,7 +849,10 @@
                     window.location.href = nextUrl;
                 }, 450);
             } catch (err) {
-                showError(err?.message || 'อัปโหลดเข้า assets/ ไม่สำเร็จ');
+                const msg = err?.message || 'อัปโหลดเข้า assets/ ไม่สำเร็จ';
+                showError(msg);
+                box.innerHTML = `<div style="font-weight:700;color:#be123c">✕ อัปโหลดไม่สำเร็จ: ${msg.replace(/</g, '&lt;')}</div>`;
+                box.classList.add('show');
                 btn.disabled = false;
                 btn.textContent = '☁ อัปโหลดเข้า assets/ เลย';
             }

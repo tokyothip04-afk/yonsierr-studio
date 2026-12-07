@@ -4644,6 +4644,7 @@
 
         async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84, opts = {}) {
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
+            let finalFile = file;
             let base64Data = '';
             let uploadName = file.name || 'media.png';
             let vidMeta = { compressed: false, originalSize: file.size, finalSize: file.size, fallback: false };
@@ -4651,7 +4652,6 @@
                 if (!cloudMode || !cloudAuthed) {
                     throw new Error('VIDEO_LOCAL_UNSUPPORTED');
                 }
-                let finalFile = file;
                 if (opts.compressVideo !== false) {
                     let usedWebCodecs = false;
                     let wcErrMsg = '';
@@ -4720,25 +4720,34 @@
             if (cloudMode && cloudAuthed) {
                 const vidPreviewUrl = isVid ? URL.createObjectURL(finalFile) : '';
                 try {
-                    const res = isVid
-                        ? await fetch('/api/upload?filename=' + encodeURIComponent(uploadName), {
+                    let res;
+                    if (isVid) {
+                        const vidDataUrl = await fileToBase64(finalFile);
+                        const commaIdx = vidDataUrl.indexOf(',');
+                        const rawB64 = commaIdx >= 0 ? vidDataUrl.slice(commaIdx + 1) : vidDataUrl;
+                        const b64Blob = new Blob([rawB64], { type: 'text/plain; charset=utf-8' });
+                        res = await fetch('/api/upload?filename=' + encodeURIComponent(uploadName) + '&encoding=base64', {
                             method: 'POST',
-                            headers: { 'Content-Type': finalFile.type || 'application/octet-stream' },
-                            body: finalFile
-                        })
-                        : await fetch('/api/upload', {
+                            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                            body: b64Blob
+                        });
+                    } else {
+                        res = await fetch('/api/upload', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ filename: uploadName, contentBase64: base64Data })
                         });
+                    }
                     if (res.ok) {
                         const data = await res.json().catch(() => null);
                         if (data && data.url) return { url: data.url, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
                     } else if (res.status !== 501) {
-                        const errData = await res.json().catch(() => ({}));
+                        const rawTxt = await res.text().catch(() => '');
+                        let errData = {};
+                        try { errData = JSON.parse(rawTxt); } catch (_) {}
                         if (isVid) {
                             if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
-                            throw new Error(errData.error || ('HTTP ' + res.status));
+                            throw new Error(errData.error || (`HTTP ${res.status}${rawTxt ? ': ' + rawTxt.slice(0, 120) : ''}`));
                         }
                     }
                     if (isVid) {

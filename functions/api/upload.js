@@ -42,8 +42,9 @@ export async function onRequestPost({ request, env }) {
   }
 
   const url = new URL(request.url);
+  const isStreamBase64 = url.searchParams.get('encoding') === 'base64';
   const contentType = String(request.headers.get('Content-Type') || '').toLowerCase();
-  const isJsonUpload = contentType.includes('application/json');
+  const isJsonUpload = !isStreamBase64 && contentType.includes('application/json');
 
   let rawName = 'upload.png';
   let legacyBase64 = '';
@@ -70,6 +71,85 @@ export async function onRequestPost({ request, env }) {
     return json({ ok: false, error: 'รองรับเฉพาะไฟล์ .png .jpg .webp .gif .mp4 .webm .mov .m4v ค่ะ' }, 400);
   }
 
+  const safeStem = rawName
+    .replace(/\.[^.]+$/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'media';
+  const fileName = `${Date.now()}-${safeStem}.${ext}`;
+  const repoPath = `assets/${fileName}`;
+
+  if (isStreamBase64) {
+    if (!request.body) {
+      return json({ ok: false, error: 'Missing request body' }, 400);
+    }
+    const contentLen = Number(request.headers.get('Content-Length') || 0);
+    if (contentLen > 28 * 1024 * 1024) {
+      return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน ~20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
+    }
+    const te = new TextEncoder();
+    const prefixBytes = te.encode(`{"message":${JSON.stringify(`Upload media ${fileName}`)},"branch":${JSON.stringify(ghBranch)},"content":"`);
+    const suffixBytes = te.encode('"}');
+    const totalLen = prefixBytes.byteLength + contentLen + suffixBytes.byteLength;
+    const { readable, writable } = (Number.isFinite(contentLen) && contentLen > 0 && typeof FixedLengthStream === 'function')
+      ? new FixedLengthStream(totalLen)
+      : new TransformStream();
+
+    const writer = writable.getWriter();
+    let streamErr = null;
+    const pipePromise = (async () => {
+      try {
+        await writer.write(prefixBytes);
+        const reader = request.body.getReader();
+        let streamed = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength) {
+            streamed += value.byteLength;
+            if (streamed > 28 * 1024 * 1024) {
+              throw new Error('PAYLOAD_TOO_LARGE');
+            }
+            await writer.write(value);
+          }
+        }
+        await writer.write(suffixBytes);
+        await writer.close();
+      } catch (err) {
+        streamErr = err;
+        try { await writer.abort(err); } catch {}
+      }
+    })();
+
+    const [apiRes] = await Promise.all([
+      fetch(`https://api.github.com/repos/${ghRepo}/contents/${repoPath}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${ghToken}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'yonsierr-studio-cms',
+          'Content-Type': 'application/json'
+        },
+        body: readable
+      }),
+      pipePromise
+    ]);
+
+    if (streamErr && streamErr.message === 'PAYLOAD_TOO_LARGE') {
+      return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน ~20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
+    }
+    if (!apiRes.ok) {
+      const errText = await apiRes.text().catch(() => '');
+      return json({ ok: false, error: `GitHub API error (${apiRes.status}): ${errText.slice(0, 180)}` }, 502);
+    }
+    return json({
+      ok: true,
+      url: `./assets/${fileName}`,
+      filename: fileName
+    });
+  }
+
   if (isJsonUpload) {
     if (!legacyBase64 || legacyBase64.length > 28 * 1024 * 1024) {
       return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน ~20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
@@ -80,15 +160,6 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน 20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
     }
   }
-
-  const safeStem = rawName
-    .replace(/\.[^.]+$/, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32) || 'media';
-  const fileName = `${Date.now()}-${safeStem}.${ext}`;
-  const repoPath = `assets/${fileName}`;
 
   const ghBody = isJsonUpload
     ? JSON.stringify({
