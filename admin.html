@@ -7752,6 +7752,10 @@
         </form>
     </div>
 
+    <div id="adminBootLoader" style="position:fixed;inset:0;z-index:9998;display:none;align-items:center;justify-content:center;background:#f8fafc;color:#475569;font-size:13.5px;font-weight:600">
+        ✦ กำลังโหลดข้อมูลหลังบ้าน...
+    </div>
+
     <div class="window">
         <!-- Desktop Sidebar -->
         <aside class="admin-sidebar" id="adminSidebar" aria-label="เมนูหลังบ้าน">
@@ -9737,21 +9741,36 @@
             }
         }
 
+        function hideAdminBootLoader() {
+            const el = $('#adminBootLoader');
+            if (el) el.style.display = 'none';
+        }
+
         async function cloudBootstrap() {
             const isAdminPage = Boolean($('#adminAuthGate'));
             if (isAdminPage) {
+                const renderAdminNow = () => {
+                    if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
+                    if (typeof updateNavBadges === 'function') updateNavBadges();
+                    if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
+                    else if (typeof renderDashboard === 'function') renderDashboard();
+                    if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
+                    if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                };
                 try {
                     const authRes = await fetch('/api/auth', { cache: 'no-store' });
-                    if (!authRes.ok) return; // Local http.server fallback
+                    if (!authRes.ok) { renderAdminNow(); return; } // Local http.server fallback
                     const auth = await authRes.json().catch(() => null);
-                    if (!auth || !auth.ok) return;
+                    if (!auth || !auth.ok) { renderAdminNow(); return; }
                     cloudMode = true;
                     if (!auth.configured) {
+                        hideAdminBootLoader();
                         $('#adminAuthGate')?.classList.add('open');
                         if ($('#authGateDesc')) $('#authGateDesc').textContent = 'กรุณาตั้งค่า ADMIN_PASSWORD ใน Cloudflare Environment Variables ก่อนใช้งาน';
                         return;
                     }
                     if (!auth.authenticated) {
+                        hideAdminBootLoader();
                         $('#adminAuthGate')?.classList.add('open');
                         return;
                     }
@@ -9768,15 +9787,17 @@
                             const rb = getRenderBanners();
                             if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
                         }
-                        if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
-                        if (typeof updateNavBadges === 'function') updateNavBadges();
-                        if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
-                        if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                        renderAdminNow();
                     } else {
                         await pullCloudState(true);
+                        if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                     }
                     startCloudAutoSync(true);
-                } catch (_) {}
+                } catch (_) {
+                    renderAdminNow();
+                } finally {
+                    hideAdminBootLoader();
+                }
             } else {
                 let renderedCached = false;
                 try {
@@ -16456,12 +16477,17 @@
         }
 
         /* ================= INIT ================= */
-        renderHeaderMeta();
-        updateNavBadges();
-        renderDashboard();
-        initOrderFormDefaults();
         hydrateUiIcons();
-        cloudBootstrap();
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+            const loader = $('#adminBootLoader');
+            if (loader) loader.style.display = 'flex';
+            cloudBootstrap();
+        } else {
+            renderHeaderMeta();
+            updateNavBadges();
+            renderDashboard();
+            initOrderFormDefaults();
+        }
     </script>
 </body>
 
