@@ -8123,8 +8123,8 @@
                                 placeholder="เว้นว่างได้..."></div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap">
-                        <label class="btn btn-sky btn-sm file-label"><i data-ico="camera"></i> อัปโหลดรูปผลงาน<input type="file"
-                                accept="image/*" onchange="uploadGalImage(this)"></label>
+                        <label class="btn btn-sky btn-sm file-label"><i data-ico="camera"></i> อัปโหลดรูป / วิดีโอ<input type="file"
+                                accept="image/*,video/mp4,video/webm,.mp4,.webm" onchange="uploadGalImage(this)"></label>
                         <button type="button" class="btn btn-lime" onclick="saveGalItem()"><i data-ico="save"></i> บันทึกผลงาน</button>
                     </div>
                 </div>
@@ -12207,7 +12207,7 @@
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
                 const cards = arts.map(a => `
                     <div class="sf-art" style="background:${a.g}">
-                        ${a.img ? `<img src="${esc(a.img)}" alt="${esc(a.t)}">` : `<span>${esc(a.e)}</span>`}
+                        ${a.img ? (isVideoUrl(a.img) ? `<video src="${esc(a.img)}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>` : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`) : `<span>${esc(a.e)}</span>`}
                     </div>`).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -13523,7 +13523,8 @@
         }
 
         function isVideoUrl(url) {
-            return /\.(mp4|webm)(\?|#|$)/i.test(String(url || '').trim());
+            const s = String(url || '').trim();
+            return /^data:video\//i.test(s) || /\.(mp4|webm)(\?|#|$)/i.test(s);
         }
 
         async function uploadGalModalImg(input) {
@@ -13637,10 +13638,10 @@
                                 <span class="vb-pop-lbl">${galEditIdx === -1 ? 'เพิ่มผลงานใหม่' : 'แก้ไขผลงาน'}</span>
                                 <button type="button" class="vb-ico" onclick="galEditIdx=null;renderStorefrontCanvas()">✕</button>
                             </div>
-                            <div id="sfGalEdPrev" style="text-align:center">${editItem.img ? `<img src="${esc(editItem.img)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">` : ''}</div>
+                            <div id="sfGalEdPrev" style="text-align:center">${editItem.img ? (isVideoUrl(editItem.img) ? `<video src="${esc(editItem.img)}" muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>` : `<img src="${esc(editItem.img)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`) : ''}</div>
                             <div class="vb-pop-row">
-                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป<input type="file" accept="image/*" onchange="uploadGalModalImg(this)"></label>
-                                <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป https://...">
+                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป / วิดีโอ<input type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" onchange="uploadGalModalImg(this)"></label>
+                                <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป / วิดีโอ https://...">
                             </div>
                             <div class="vb-pop-row">
                                 <input class="vb-art-search" id="sfGalEdTitle" type="text" value="${esc(editItem.t || '')}" placeholder="ชื่อผลงาน (ไม่บังคับ)...">
@@ -14744,7 +14745,7 @@
             $('#galAnimExtras').style.display = currentGalTab === 'anim' ? 'block' : 'none';
         }
 
-        function renderGalFormPreview(url) {
+        function renderGalFormPreview(url, previewSrc = '') {
             const box = $('#galImgPreview');
             if (!box) return;
             const src = String(url || '').trim();
@@ -14754,12 +14755,13 @@
                 return;
             }
             box.style.display = 'block';
-            const isVid = typeof isVideoUrl === 'function' && isVideoUrl(src);
+            const mediaSrc = String(previewSrc || src).trim();
+            const isVid = typeof isVideoUrl === 'function' && (isVideoUrl(src) || isVideoUrl(mediaSrc));
             box.innerHTML = `
                 <div class="img-preview-box">
                     ${isVid
-                        ? `<video src="${esc(src)}" class="img-preview-thumb" muted loop autoplay playsinline></video>`
-                        : `<img src="${esc(src)}" class="img-preview-thumb" alt="preview" onerror="this.style.opacity='.25'">`}
+                        ? `<video src="${esc(mediaSrc)}" class="img-preview-thumb" muted loop autoplay playsinline></video>`
+                        : `<img src="${esc(mediaSrc)}" class="img-preview-thumb" alt="preview" onerror="this.style.opacity='.25'">`}
                     <div style="flex:1;min-width:0">
                         <div style="font-size:11.5px;font-weight:700;color:#111827">${isVid ? `${uiIco('video')} ตัวอย่างวิดีโอ` : `${uiIco('image')} ตัวอย่างภาพผลงาน`}</div>
                         <div style="font-size:10.5px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${src.startsWith('data:') ? 'รูปที่อัปโหลดในเครื่อง' : esc(src)}</div>
@@ -14772,10 +14774,11 @@
             const file = input?.files?.[0];
             if (!file) return;
             try {
-                const { url, isAsset } = await uploadMediaSmart(file, 1000, 0.82);
+                const { url, preview, isAsset } = await uploadMediaSmart(file, 1000, 0.82);
                 $('#galImg').value = url;
-                renderGalFormPreview(url);
-                toast(isAsset ? 'อัปโหลดเข้า assets/ แล้ว' : 'เลือกรูปผลงานแล้ว');
+                renderGalFormPreview(url, preview);
+                const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
+                toast(isAsset ? (isVid ? 'อัปโหลดวิดีโอเข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)' : 'อัปโหลดเข้า assets/ แล้ว') : 'เลือกรูปผลงานแล้ว');
             } catch (err) {
                 if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
                 else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาย่อไฟล์ก่อนอัปโหลดค่ะ');

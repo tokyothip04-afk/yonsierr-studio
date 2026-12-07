@@ -5430,7 +5430,7 @@
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
                 const cards = arts.map(a => `
                     <div class="sf-art" style="background:${a.g}">
-                        ${a.img ? `<img src="${esc(a.img)}" alt="${esc(a.t)}">` : `<span>${esc(a.e)}</span>`}
+                        ${a.img ? (isVideoUrl(a.img) ? `<video src="${esc(a.img)}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>` : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`) : `<span>${esc(a.e)}</span>`}
                     </div>`).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -6494,7 +6494,8 @@
         let galEditIdx = null; // null = closed, -1 = new, >=0 = edit existing
 
         function isVideoUrl(url) {
-            return /\.(mp4|webm)(\?|#|$)/i.test(String(url || '').trim());
+            const s = String(url || '').trim();
+            return /^data:video\//i.test(s) || /\.(mp4|webm)(\?|#|$)/i.test(s);
         }
 
         function renderSfGallery() {
@@ -6567,10 +6568,10 @@
                                 <span class="vb-pop-lbl">${galEditIdx === -1 ? 'เพิ่มผลงานใหม่' : 'แก้ไขผลงาน'}</span>
                                 <button type="button" class="vb-ico" onclick="galEditIdx=null;renderStorefrontCanvas()">✕</button>
                             </div>
-                            <div id="sfGalEdPrev" style="text-align:center">${editItem.img ? `<img src="${esc(editItem.img)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">` : ''}</div>
+                            <div id="sfGalEdPrev" style="text-align:center">${editItem.img ? (isVideoUrl(editItem.img) ? `<video src="${esc(editItem.img)}" muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>` : `<img src="${esc(editItem.img)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`) : ''}</div>
                             <div class="vb-pop-row">
-                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป<input type="file" accept="image/*" onchange="uploadGalModalImg(this)"></label>
-                                <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป https://...">
+                                <label class="vb-ico file-label">${uiIco('camera')} อัปโหลดรูป / วิดีโอ<input type="file" accept="image/*,video/mp4,video/webm,.mp4,.webm" onchange="uploadGalModalImg(this)"></label>
+                                <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป / วิดีโอ https://...">
                             </div>
                             <div class="vb-pop-row">
                                 <input class="vb-art-search" id="sfGalEdTitle" type="text" value="${esc(editItem.t || '')}" placeholder="ชื่อผลงาน (ไม่บังคับ)...">
