@@ -2839,19 +2839,22 @@
             color: var(--jade);
         }
         .sf-masonry {
-            column-count: 2;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-auto-rows: 1px;
             column-gap: 12px;
+            row-gap: 0;
+            align-items: start;
         }
         @media (min-width: 768px) {
         .sf-window:not(.is-mobile-sim) .sf-masonry {
-                column-count: 3;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
                 column-gap: 12px;
             }
         }
         .sf-gal-card {
             width: 100%;
-            margin-bottom: 12px;
-            break-inside: avoid;
+            margin-bottom: 0;
             border-radius: var(--sf-radius);
             border: 2px solid #fff;
             box-shadow: 0 4px 10px rgba(95, 166, 214, .22);
@@ -2874,6 +2877,20 @@
             width: 100%;
             height: auto;
             display: block;
+        }
+        .sf-gal-star-badge {
+            position: absolute;
+            left: 6px;
+            bottom: 6px;
+            z-index: 3;
+            background: rgba(255, 251, 235, .94);
+            color: #b45309;
+            border: 1px solid #fcd34d;
+            border-radius: 999px;
+            padding: 1px 7px;
+            font-size: 10px;
+            font-weight: 700;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, .14);
         }
         .sf-gal-card .cap {
             position: absolute;
@@ -4091,6 +4108,7 @@
             m.tosLayout = Object.assign(clone(DEFAULT_DATA.tosLayout), parsed.tosLayout || {});
             m.ratesLayout = Object.assign({}, parsed.ratesLayout || {});
             m.addons = Object.assign(clone(DEFAULT_DATA.addons), parsed.addons || {});
+            m.gallerySortMode = parsed.gallerySortMode === 'manual' ? 'manual' : 'rating';
             ensureServices(m);
             return m;
         }
@@ -4113,6 +4131,19 @@
                 r.widgets = clone(legacy);
             }
             return r.widgets;
+        }
+
+        function getOrderedGalleryEntries(mode = null, catFilter = 'all', allowedModes = null) {
+            const entries = (STATE.gallery || []).map((g, realIdx) => ({ g, realIdx })).filter(({ g }) => {
+                if (mode && g.mode !== mode) return false;
+                if (allowedModes && allowedModes.size && !allowedModes.has(g.mode)) return false;
+                if (catFilter && catFilter !== 'all' && normGalCat(g) !== catFilter) return false;
+                return true;
+            });
+            if ((STATE.gallerySortMode || 'rating') === 'rating') {
+                entries.sort((a, b) => (Number(b.g.rating) || 0) - (Number(a.g.rating) || 0) || (a.realIdx - b.realIdx));
+            }
+            return entries;
         }
 
         function scheduleCloudPush() {
@@ -5393,8 +5424,8 @@
                 const pickedIds = Array.isArray(b.artIds) ? [...new Set(b.artIds)] : [];
                 const activeGalIds = new Set(getGalleryServices().map(s => s.id));
                 const arts = isCustom
-                    ? pickedIds.map(id => STATE.gallery.find(g => g.id === id)).filter(Boolean)
-                    : STATE.gallery.filter(g => !activeGalIds.size || activeGalIds.has(g.mode)).slice(0, 6);
+                    ? pickedIds.map(id => STATE.gallery.find(g => String(g.id) === String(id))).filter(Boolean)
+                    : getOrderedGalleryEntries(null, 'all', activeGalIds.size ? activeGalIds : null).map(x => x.g).slice(0, 6);
                 const spd = typeof b.speed === 'number' ? b.speed : 26;
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
                 const cards = arts.map(a => `
@@ -6497,10 +6528,9 @@
             if (!galSvcs.some(s => s.id === bMode)) bMode = galSvcs[0].id;
             const svc = getServiceById(bMode);
             const cats = getGalleryCats(bMode);
-            const items = STATE.gallery.map((g, realIdx) => ({ g, realIdx }))
-                .filter(x => x.g.mode === bMode && (bGalFilter === 'all' || normGalCat(x.g) === bGalFilter));
+            const items = getOrderedGalleryEntries(bMode, bGalFilter);
             const editItem = (galEditIdx === -1)
-                ? { mode: bMode, t: '', d: '', k: (bGalFilter !== 'all' ? bGalFilter : cats[0]), img: '' }
+                ? { mode: bMode, t: '', d: '', k: (bGalFilter !== 'all' ? bGalFilter : cats[0]), img: '', rating: 0 }
                 : (galEditIdx !== null && galEditIdx >= 0 ? STATE.gallery[galEditIdx] : null);
 
             const showNote = Boolean(svc.showGalNote);
@@ -6543,9 +6573,17 @@
                                 <input class="vb-art-search" id="sfGalEdImg" type="url" value="${esc(editItem.img || '')}" placeholder="หรือวาง URL รูป https://...">
                             </div>
                             <div class="vb-pop-row">
-                                <input class="vb-art-search" id="sfGalEdTitle" type="text" value="${esc(editItem.t || '')}" placeholder="ชื่อผลงาน...">
+                                <input class="vb-art-search" id="sfGalEdTitle" type="text" value="${esc(editItem.t || '')}" placeholder="ชื่อผลงาน (ไม่บังคับ)...">
                                 <select class="bs-select" id="sfGalEdCat" style="width:auto;margin:0">
                                     ${cats.map(c => `<option value="${esc(c)}" ${normGalCat(editItem) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                                </select>
+                                <select class="bs-select" id="sfGalEdRating" style="width:auto;margin:0" title="ดาวจัดลำดับ (ไม่โชว์หน้าร้าน)">
+                                    <option value="0" ${!(Number(editItem.rating) > 0) ? 'selected' : ''}>☆ 0 ดาว</option>
+                                    <option value="5" ${Number(editItem.rating) === 5 ? 'selected' : ''}>★★★★★ 5</option>
+                                    <option value="4" ${Number(editItem.rating) === 4 ? 'selected' : ''}>★★★★ 4</option>
+                                    <option value="3" ${Number(editItem.rating) === 3 ? 'selected' : ''}>★★★ 3</option>
+                                    <option value="2" ${Number(editItem.rating) === 2 ? 'selected' : ''}>★★ 2</option>
+                                    <option value="1" ${Number(editItem.rating) === 1 ? 'selected' : ''}>★ 1</option>
                                 </select>
                             </div>
                             <input class="vb-art-search" id="sfGalEdDesc" type="text" value="${esc(editItem.d || '')}" placeholder="คำอธิบายสั้นๆ (ไม่บังคับ)...">
@@ -6565,8 +6603,9 @@
                                         <button type="button" class="sf-gal-act" onclick="event.stopPropagation();openGalItemEditor(${realIdx})" title="แก้ไข">${uiIco('edit')}</button>
                                         <button type="button" class="sf-gal-act del" onclick="deleteGalItemFromCard(${realIdx}, event)" title="ลบ">${uiIco('trash')}</button>
                                     </div>` : ''}
+                                ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
                                 ${g.badge ? `<span class="play-badge">${esc(g.badge)}</span>` : ''}
-                                ${hasImg ? (isVideoUrl(g.img) ? `<video src="${esc(g.img)}" autoplay loop muted playsinline style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}">`) : `<span>${esc(g.e)}</span>`}
+                                ${hasImg ? (isVideoUrl(g.img) ? `<video src="${esc(g.img)}" autoplay loop muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -6599,9 +6638,7 @@
         }
         function closeSfLb() { $('#sfLightbox').classList.remove('open'); }
         function stepSfLb(d) {
-            const list = STATE.gallery.map((g, i) => ({ g, i }))
-                .filter(x => x.g.mode === bMode && (bGalFilter === 'all' || normGalCat(x.g) === bGalFilter))
-                .map(x => x.i);
+            const list = getOrderedGalleryEntries(bMode, bGalFilter).map(x => x.realIdx);
             if (!list.length) return;
             const pos = Math.max(0, list.indexOf(sfLbRealIdx));
             openSfLb(list[(pos + d + list.length) % list.length]);
@@ -6755,8 +6792,35 @@
                 }
             });
         }
+        let galMasonryRO = null;
+        function updateGalCardSpan(card) {
+            if (!card) return;
+            const h = Math.max(card.offsetHeight, card.getBoundingClientRect().height);
+            const span = Math.max(20, Math.ceil(h + 12));
+            if (card.dataset.lastSpan !== String(span)) {
+                card.dataset.lastSpan = String(span);
+                card.style.gridRowEnd = 'span ' + span;
+            }
+        }
+        function layoutGalleryMasonry() {
+            const grid = $('#sfPagePane #sfGalGrid') || $('#sfGalGrid');
+            if (!grid) return;
+            const cards = Array.from(grid.querySelectorAll('.sf-gal-card'));
+            cards.forEach(updateGalCardSpan);
+            if (typeof ResizeObserver !== 'undefined') {
+                if (!galMasonryRO) {
+                    galMasonryRO = new ResizeObserver(entries => {
+                        entries.forEach(en => updateGalCardSpan(en.target));
+                    });
+                } else {
+                    galMasonryRO.disconnect();
+                }
+                cards.forEach(c => galMasonryRO.observe(c));
+            }
+        }
         function layoutBentoMasonry() {
             syncArtStripMotion();
+            layoutGalleryMasonry();
             const zone = $('#sfPagePane #vbDropZone') || $('#vbDropZone');
             if (!zone) return;
             const blocks = Array.from(zone.querySelectorAll('.vb-block'));
