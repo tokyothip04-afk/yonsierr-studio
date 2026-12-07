@@ -9735,7 +9735,7 @@
                                     onProgress: opts.onProgress
                                 });
                                 if (wcRes && wcRes.file) {
-                                    const keepOrig = /\.mp4$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
+                                    const keepOrig = /\.(mp4|mov|m4v|webm)$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
                                     finalFile = keepOrig ? file : wcRes.file;
                                     vidMeta = {
                                         compressed: !keepOrig,
@@ -9770,31 +9770,51 @@
                 if (finalFile.size > 20 * 1024 * 1024) {
                     throw new Error('VIDEO_TOO_LARGE');
                 }
-                if (!/\.(mp4|webm)$/i.test(finalFile.name || '')) {
-                    throw new Error('VIDEO_FORMAT_UNSUPPORTED');
+                if (!/\.(mp4|webm|mov|m4v)$/i.test(finalFile.name || '')) {
+                    if (/^video\/quicktime$/i.test(finalFile.type || '')) uploadName = (finalFile.name || 'video') + '.mov';
+                    else if (/^video\/webm$/i.test(finalFile.type || '')) uploadName = (finalFile.name || 'video') + '.webm';
+                    else if (/^video\/(mp4|x-m4v)$/i.test(finalFile.type || '')) uploadName = (finalFile.name || 'video') + '.mp4';
+                    else throw new Error('VIDEO_FORMAT_UNSUPPORTED');
+                } else {
+                    uploadName = finalFile.name || 'video.mp4';
                 }
-                uploadName = finalFile.name || 'video.mp4';
-                base64Data = await fileToBase64(finalFile);
             } else {
                 base64Data = await compressImageFileToDataUrl(file, maxSize, quality);
                 uploadName = (uploadName.replace(/\.[^.]+$/, '') || 'image') + '.jpg';
             }
             if (cloudMode && cloudAuthed) {
+                const vidPreviewUrl = isVid ? URL.createObjectURL(finalFile) : '';
                 try {
-                    const res = await fetch('/api/upload', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ filename: uploadName, contentBase64: base64Data })
-                    });
+                    const res = isVid
+                        ? await fetch('/api/upload?filename=' + encodeURIComponent(uploadName), {
+                            method: 'POST',
+                            headers: { 'Content-Type': finalFile.type || 'application/octet-stream' },
+                            body: finalFile
+                        })
+                        : await fetch('/api/upload', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ filename: uploadName, contentBase64: base64Data })
+                        });
                     if (res.ok) {
-                        const data = await res.json();
-                        if (data && data.url) return { url: data.url, preview: base64Data, isAsset: true, ...vidMeta };
+                        const data = await res.json().catch(() => null);
+                        if (data && data.url) return { url: data.url, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
                     } else if (res.status !== 501) {
                         const errData = await res.json().catch(() => ({}));
-                        if (isVid) throw new Error(errData.error || 'UPLOAD_FAILED');
+                        if (isVid) {
+                            if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
+                            throw new Error(errData.error || ('HTTP ' + res.status));
+                        }
+                    }
+                    if (isVid) {
+                        if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
+                        throw new Error('UPLOAD_FAILED');
                     }
                 } catch (e) {
-                    if (isVid) throw e;
+                    if (isVid) {
+                        if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
+                        throw e;
+                    }
                 }
             }
             if (isVid) throw new Error('VIDEO_LOCAL_UNSUPPORTED');
@@ -14238,7 +14258,7 @@
 
         function isVideoUrl(url) {
             const s = String(url || '').trim();
-            return /^data:video\//i.test(s) || /\.(mp4|webm)(\?|#|$)/i.test(s);
+            return /^data:video\//i.test(s) || /^blob:/i.test(s) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(s);
         }
 
         async function uploadGalModalImg(input) {
@@ -14265,10 +14285,10 @@
                     toast(isAsset ? (isVid ? 'อัปโหลดวิดีโอเข้า assets/ แล้ว' : 'อัปโหลดไฟล์เข้า assets/ แล้ว') : 'อัปโหลดรูปแล้ว');
                 }
             } catch (err) {
-                if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
+                if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM/MOV กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
                 else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาลดขนาดเป็น 540p หรือย่อความยาวคลิปค่ะ');
-                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('เบราว์เซอร์นี้ไม่รองรับการแปลงไฟล์วิดีโอนี้ กรุณาแปลงเป็น MP4/WebM ก่อนนะคะ');
-                else toast('อัปโหลดไฟล์ไม่สำเร็จ');
+                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('ไม่รองรับนามสกุลวิดีโอนี้ (รองรับ .mp4 / .mov / .webm)');
+                else toast('อัปโหลดไฟล์ไม่สำเร็จ: ' + (err?.message || 'เกิดข้อผิดพลาด'));
             } finally {
                 if (input) input.value = '';
             }
@@ -15584,10 +15604,10 @@
                 }
             } catch (err) {
                 setGalVidProgress(null);
-                if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
+                if (err?.message === 'VIDEO_LOCAL_UNSUPPORTED') toast('วิดีโอ MP4/WebM/MOV กรุณาวางลิงก์ URL แทนการอัปโหลดค่ะ');
                 else if (err?.message === 'VIDEO_TOO_LARGE') toast('วิดีโอใหญ่เกิน 20 MB กรุณาลองเลือก 540p หรือย่อความยาวคลิปค่ะ');
-                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('เบราว์เซอร์ไม่รองรับการแปลงไฟล์วิดีโอนี้ กรุณาแปลงเป็น MP4/WebM ก่อนค่ะ');
-                else toast('อัปโหลดไฟล์ไม่สำเร็จ');
+                else if (err?.message === 'VIDEO_FORMAT_UNSUPPORTED') toast('ไม่รองรับนามสกุลวิดีโอนี้ (รองรับ .mp4 / .mov / .webm)');
+                else toast('อัปโหลดไฟล์ไม่สำเร็จ: ' + (err?.message || 'เกิดข้อผิดพลาด'));
             } finally {
                 if (input) input.value = '';
             }

@@ -1,6 +1,28 @@
 import { json, verifyAdminToken } from './_utils.js';
 
-const ALLOWED_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm']);
+const ALLOWED_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'webm', 'mov', 'm4v']);
+const MAX_BINARY_BYTES = 20 * 1024 * 1024; // 20 MB ceiling
+
+function uint8ToBase64Chunks(bytes) {
+  const CHUNK = 30720; // multiple of 3 bytes so intermediate chunks have no '=' padding
+  const subSize = 8192;
+  const out = [];
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    const slice = bytes.subarray(i, i + CHUNK);
+    let bin = '';
+    for (let j = 0; j < slice.length; j += subSize) {
+      bin += String.fromCharCode.apply(null, slice.subarray(j, j + subSize));
+    }
+    out.push(btoa(bin));
+  }
+  return out;
+}
+
+function buildGitHubUploadBlob(bytes, fileName, branch) {
+  const prefix = `{"message":${JSON.stringify(`Upload media ${fileName}`)},"branch":${JSON.stringify(branch)},"content":"`;
+  const chunks = uint8ToBase64Chunks(bytes);
+  return new Blob([prefix, ...chunks, '"}'], { type: 'application/json' });
+}
 
 export async function onRequestPost({ request, env }) {
   const isAdmin = await verifyAdminToken(request, env);
@@ -19,22 +41,44 @@ export async function onRequestPost({ request, env }) {
     }, 501);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ ok: false, error: 'Invalid JSON body' }, 400);
+  const url = new URL(request.url);
+  const contentType = String(request.headers.get('Content-Type') || '').toLowerCase();
+  const isJsonUpload = contentType.includes('application/json');
+
+  let rawName = 'upload.png';
+  let legacyBase64 = '';
+  let binaryBytes = null;
+
+  if (isJsonUpload) {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    rawName = String(body?.filename || 'upload.png');
+    legacyBase64 = String(body?.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+  } else {
+    const hdrName = request.headers.get('X-Filename') || '';
+    let decodedHdr = hdrName;
+    try { if (hdrName) decodedHdr = decodeURIComponent(hdrName); } catch {}
+    rawName = String(url.searchParams.get('filename') || decodedHdr || 'upload.mp4');
   }
 
-  const rawName = String(body?.filename || 'upload.png');
   const ext = (rawName.split('.').pop() || '').toLowerCase();
   if (!ALLOWED_EXT.has(ext)) {
-    return json({ ok: false, error: 'รองรับเฉพาะไฟล์ .png .jpg .webp .gif .mp4 .webm ค่ะ' }, 400);
+    return json({ ok: false, error: 'รองรับเฉพาะไฟล์ .png .jpg .webp .gif .mp4 .webm .mov .m4v ค่ะ' }, 400);
   }
 
-  const base64 = String(body?.contentBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
-  if (!base64 || base64.length > 28 * 1024 * 1024) {
-    return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน ~20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
+  if (isJsonUpload) {
+    if (!legacyBase64 || legacyBase64.length > 28 * 1024 * 1024) {
+      return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน ~20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
+    }
+  } else {
+    binaryBytes = new Uint8Array(await request.arrayBuffer());
+    if (!binaryBytes.byteLength || binaryBytes.byteLength > MAX_BINARY_BYTES) {
+      return json({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกินไป (จำกัดไม่เกิน 20 MB ต่อไฟล์บน Cloudflare Pages)' }, 400);
+    }
   }
 
   const safeStem = rawName
@@ -46,6 +90,15 @@ export async function onRequestPost({ request, env }) {
   const fileName = `${Date.now()}-${safeStem}.${ext}`;
   const repoPath = `assets/${fileName}`;
 
+  const ghBody = isJsonUpload
+    ? JSON.stringify({
+        message: `Upload media ${fileName}`,
+        content: legacyBase64,
+        branch: ghBranch
+      })
+    : buildGitHubUploadBlob(binaryBytes, fileName, ghBranch);
+  binaryBytes = null;
+
   const apiRes = await fetch(`https://api.github.com/repos/${ghRepo}/contents/${repoPath}`, {
     method: 'PUT',
     headers: {
@@ -54,11 +107,7 @@ export async function onRequestPost({ request, env }) {
       'User-Agent': 'yonsierr-studio-cms',
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({
-      message: `Upload media ${fileName}`,
-      content: base64,
-      branch: ghBranch
-    })
+    body: ghBody
   });
 
   if (!apiRes.ok) {
