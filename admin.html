@@ -9268,9 +9268,10 @@
             const file = input?.files?.[0];
             if (!file) return;
             try {
-                const { url, isAsset } = await uploadMediaSmart(file, 800, 0.82);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 800, 0.82);
                 updateServiceField(idx, { coverImg: url });
-                toast(isAsset ? 'อัปโหลดรูปปกเข้า assets/ แล้ว' : 'อัปโหลดรูปปกแฟ้มแล้ว');
+                if (uploadWarning) toast(`⚠ อัปโหลดรูปปกเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? 'อัปโหลดรูปปกเข้า assets/ แล้ว' : 'อัปโหลดรูปปกแฟ้มแล้ว');
             } catch (_) {
                 toast('อัปโหลดรูปไม่สำเร็จ');
             } finally {
@@ -9788,6 +9789,7 @@
                 base64Data = await compressImageFileToDataUrl(file, maxSize, quality);
                 uploadName = (uploadName.replace(/\.[^.]+$/, '') || 'image') + '.jpg';
             }
+            let uploadWarning = '';
             if (cloudMode && cloudAuthed) {
                 const vidPreviewUrl = isVid ? URL.createObjectURL(finalFile) : '';
                 try {
@@ -9816,10 +9818,14 @@
                         const rawTxt = await res.text().catch(() => '');
                         let errData = {};
                         try { errData = JSON.parse(rawTxt); } catch (_) {}
+                        const msg = errData.error || (`HTTP ${res.status}${rawTxt ? ': ' + rawTxt.slice(0, 120) : ''}`);
                         if (isVid) {
                             if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
-                            throw new Error(errData.error || (`HTTP ${res.status}${rawTxt ? ': ' + rawTxt.slice(0, 120) : ''}`));
+                            throw new Error(msg);
                         }
+                        uploadWarning = msg;
+                    } else {
+                        uploadWarning = 'ยังไม่ได้ตั้งค่า GITHUB_TOKEN / GITHUB_REPO';
                     }
                     if (isVid) {
                         if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
@@ -9830,10 +9836,14 @@
                         if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
                         throw e;
                     }
+                    uploadWarning = e?.message || 'เชื่อมต่อเซิร์ฟเวอร์อัปโหลดไม่สำเร็จ';
                 }
             }
             if (isVid) throw new Error('VIDEO_LOCAL_UNSUPPORTED');
-            return { url: base64Data, preview: base64Data, isAsset: false, ...vidMeta };
+            if (uploadWarning && typeof toast === 'function') {
+                toast('⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (' + uploadWarning + ') — เก็บในฐานข้อมูลแทนชั่วคราว');
+            }
+            return { url: base64Data, preview: base64Data, isAsset: false, uploadWarning, ...vidMeta };
         }
 
         async function submitCloudLogin(e) {
@@ -14319,14 +14329,16 @@
                 if (isVidInput && compressVideo) toast('กำลังบีบอัดวิดีโอ (เก็บเสียง) กรุณารอสักครู่...');
                 const vidOpts = getVidCompressOpts(presetVal);
                 const res = await uploadMediaSmart(file, 1000, 0.82, { compressVideo, ...vidOpts });
-                const { url, preview, isAsset, compressed, originalSize, finalSize } = res;
+                const { url, preview, isAsset, compressed, originalSize, finalSize, uploadWarning } = res;
                 if ($('#sfGalEdImg')) $('#sfGalEdImg').value = url;
                 const prev = $('#sfGalEdPrev');
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
                 if (prev) prev.innerHTML = isVid
                     ? `<video src="${esc(preview || url)}" controls muted loop autoplay playsinline style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto"></video>`
                     : `<img src="${esc(preview || url)}" style="max-height:140px;width:auto;max-width:100%;border-radius:10px;display:block;margin:0 auto">`;
-                if (isVid && compressed) {
+                if (uploadWarning) {
+                    toast(`⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                } else if (isVid && compressed) {
                     const pctSaved = originalSize > 0 ? Math.max(1, Math.round((1 - finalSize / originalSize) * 100)) : 0;
                     toast(`บีบอัดและอัปโหลดวิดีโอแล้ว (${fmtBytes(originalSize)} → ${fmtBytes(finalSize)}, -${pctSaved}%)`);
                 } else {
@@ -15104,13 +15116,14 @@
             const file = input?.files?.[0];
             if (!file) return;
             try {
-                const { url, isAsset } = await uploadMediaSmart(file, 600, 0.84);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 600, 0.84);
                 $('#profAvatar').value = url;
                 STATE.home.avatar = url;
                 persist();
                 renderHeaderMeta();
                 renderProfAvatarPreview();
-                toast(isAsset ? 'อัปโหลดรูปโปรไฟล์เข้า assets/ แล้ว' : 'อัปโหลดรูปโปรไฟล์แล้ว');
+                if (uploadWarning) toast(`⚠ อัปโหลดรูปโปรไฟล์เข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? 'อัปโหลดรูปโปรไฟล์เข้า assets/ แล้ว' : 'อัปโหลดรูปโปรไฟล์แล้ว');
             } catch (_) {
                 toast('อัปโหลดรูปไม่สำเร็จ');
             } finally {
@@ -15172,13 +15185,14 @@
             const file = input?.files?.[0];
             if (!file) return;
             try {
-                const { url, preview, isAsset } = await uploadMediaSmart(file, 1200, 0.84);
+                const { url, preview, isAsset, uploadWarning } = await uploadMediaSmart(file, 1200, 0.84);
                 STATE.home.banners[idx].img = url;
                 persist();
                 loadProfileForm();
                 renderProfBannerPreview(idx, preview || url);
                 if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
-                toast(isAsset ? `อัปโหลดแบนเนอร์ #${idx + 1} เข้า assets/ แล้ว` : `อัปโหลดแบนเนอร์ #${idx + 1} แล้ว`);
+                if (uploadWarning) toast(`⚠ อัปโหลดแบนเนอร์ #${idx + 1} เข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? `อัปโหลดแบนเนอร์ #${idx + 1} เข้า assets/ แล้ว` : `อัปโหลดแบนเนอร์ #${idx + 1} แล้ว`);
             } catch (_) {
                 toast('อัปโหลดแบนเนอร์ไม่สำเร็จ');
             } finally {
@@ -15330,11 +15344,12 @@
             const file = input?.files?.[0];
             if (!file) return;
             try {
-                const { url, isAsset } = await uploadMediaSmart(file, 900, 0.82);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 900, 0.82);
                 STATE.rates[idx].img = url;
                 persist();
                 renderRatesAdmin();
-                toast(isAsset ? 'อัปโหลดรูปตัวอย่างเข้า assets/ แล้ว' : 'อัปโหลดรูปตัวอย่างสไตล์แล้ว');
+                if (uploadWarning) toast(`⚠ อัปโหลดรูปเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? 'อัปโหลดรูปตัวอย่างเข้า assets/ แล้ว' : 'อัปโหลดรูปตัวอย่างสไตล์แล้ว');
             } catch (_) {
                 toast('อัปโหลดรูปไม่สำเร็จ');
             } finally {
@@ -15633,7 +15648,7 @@
                         else setGalVidProgress(pct, `กำลังบีบอัดวิดีโอ (${presetVal}p · เก็บเสียง)...`);
                     }
                 });
-                const { url, preview, isAsset, compressed, originalSize, finalSize, fallback } = res;
+                const { url, preview, isAsset, compressed, originalSize, finalSize, fallback, uploadWarning } = res;
                 $('#galImg').value = url;
                 renderGalFormPreview(url, preview);
                 const isVid = typeof isVideoUrl === 'function' && isVideoUrl(url);
@@ -15649,6 +15664,10 @@
                 } else if (isVid) {
                     setGalVidProgress(100, '', `อัปโหลดวิดีโอขนาด ${fmtBytes(finalSize)} เข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)`);
                     toast('อัปโหลดวิดีโอเข้า assets/ แล้ว (รอเว็บอัปเดตไฟล์ ~15–20 วินาที)');
+                } else if (uploadWarning) {
+                    const warnMsg = `⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`;
+                    setGalVidProgress(100, '', warnMsg, true);
+                    toast(warnMsg);
                 } else {
                     setGalVidProgress(null);
                     toast(isAsset ? 'อัปโหลดเข้า assets/ แล้ว' : 'เลือกรูปผลงานแล้ว');

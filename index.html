@@ -4717,6 +4717,7 @@
                 base64Data = await compressImageFileToDataUrl(file, maxSize, quality);
                 uploadName = (uploadName.replace(/\.[^.]+$/, '') || 'image') + '.jpg';
             }
+            let uploadWarning = '';
             if (cloudMode && cloudAuthed) {
                 const vidPreviewUrl = isVid ? URL.createObjectURL(finalFile) : '';
                 try {
@@ -4745,10 +4746,14 @@
                         const rawTxt = await res.text().catch(() => '');
                         let errData = {};
                         try { errData = JSON.parse(rawTxt); } catch (_) {}
+                        const msg = errData.error || (`HTTP ${res.status}${rawTxt ? ': ' + rawTxt.slice(0, 120) : ''}`);
                         if (isVid) {
                             if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
-                            throw new Error(errData.error || (`HTTP ${res.status}${rawTxt ? ': ' + rawTxt.slice(0, 120) : ''}`));
+                            throw new Error(msg);
                         }
+                        uploadWarning = msg;
+                    } else {
+                        uploadWarning = 'ยังไม่ได้ตั้งค่า GITHUB_TOKEN / GITHUB_REPO';
                     }
                     if (isVid) {
                         if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
@@ -4759,10 +4764,14 @@
                         if (vidPreviewUrl) URL.revokeObjectURL(vidPreviewUrl);
                         throw e;
                     }
+                    uploadWarning = e?.message || 'เชื่อมต่อเซิร์ฟเวอร์อัปโหลดไม่สำเร็จ';
                 }
             }
             if (isVid) throw new Error('VIDEO_LOCAL_UNSUPPORTED');
-            return { url: base64Data, preview: base64Data, isAsset: false, ...vidMeta };
+            if (uploadWarning && typeof toast === 'function') {
+                toast('⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (' + uploadWarning + ') — เก็บในฐานข้อมูลแทนชั่วคราว');
+            }
+            return { url: base64Data, preview: base64Data, isAsset: false, uploadWarning, ...vidMeta };
         }
 
         async function submitCloudLogin(e) {
