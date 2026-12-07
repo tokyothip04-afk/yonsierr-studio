@@ -8326,7 +8326,7 @@
                             <option value="540">540p · เล็กสุด</option>
                             <option value="1080">1080p · คมชัด</option>
                         </select>
-                        <a class="btn btn-soft btn-xs" href="./compress.html" target="_blank" rel="noopener">🎬 เปิดหน้าบีบอัดวิดีโอเต็มรูปแบบ ↗</a>
+                        <button type="button" class="btn btn-soft btn-xs" onclick="window.location.href='./compress.html?tab='+encodeURIComponent(currentGalTab||'anim')">🎬 เปิดหน้าบีบอัดวิดีโอเต็มรูปแบบ ↗</button>
                     </div>
                     <div id="galVidProgress" style="display:none;margin-top:8px"></div>
                 </div>
@@ -9725,9 +9725,10 @@
                 let finalFile = file;
                 if (opts.compressVideo !== false) {
                     let usedWebCodecs = false;
+                    let wcErrMsg = '';
                     if ('VideoEncoder' in window && 'VideoDecoder' in window && /\.(mp4|mov|m4v)$/i.test(file.name || '')) {
                         try {
-                            const wcMod = await import('./video-compressor.js');
+                            const wcMod = await import('./video-compressor.js?v=3');
                             if (wcMod && typeof wcMod.compressVideoWebCodecs === 'function') {
                                 const wcRes = await wcMod.compressVideoWebCodecs(file, {
                                     preset: opts.preset || 'artwork',
@@ -9735,7 +9736,7 @@
                                     onProgress: opts.onProgress
                                 });
                                 if (wcRes && wcRes.file) {
-                                    const keepOrig = /\.(mp4|mov|m4v|webm)$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
+                                    const keepOrig = /\.mp4$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
                                     finalFile = keepOrig ? file : wcRes.file;
                                     vidMeta = {
                                         compressed: !keepOrig,
@@ -9746,7 +9747,9 @@
                                     usedWebCodecs = true;
                                 }
                             }
-                        } catch (_) {}
+                        } catch (wcErr) {
+                            wcErrMsg = wcErr?.message || '';
+                        }
                     }
                     if (!usedWebCodecs) {
                         try {
@@ -9766,6 +9769,9 @@
                         }
                     }
                     if (vidMeta.fallback && typeof opts.onProgress === 'function') opts.onProgress(100);
+                    if (finalFile.size > 20 * 1024 * 1024 && wcErrMsg) {
+                        throw new Error('บีบอัดไม่สำเร็จ (' + wcErrMsg + ') และไฟล์เดิมเกิน 20 MB');
+                    }
                 }
                 if (finalFile.size > 20 * 1024 * 1024) {
                     throw new Error('VIDEO_TOO_LARGE');
@@ -9856,6 +9862,7 @@
                         if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
                         if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                         if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                        if (typeof applyAdminUrlReturnParams === 'function') applyAdminUrlReturnParams();
                     } else {
                         await pullCloudState(true);
                     }
@@ -9978,6 +9985,7 @@
                 if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
                 if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                 if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                if (typeof applyAdminUrlReturnParams === 'function') applyAdminUrlReturnParams();
             }
             return true;
         }
@@ -10054,6 +10062,36 @@
             }, 250);
         }
 
+        let adminReturnParamsApplied = false;
+        function applyAdminUrlReturnParams() {
+            if (adminReturnParamsApplied || !$('#adminAuthGate')) return;
+            const qs = new URLSearchParams(location.search);
+            const view = qs.get('view');
+            const tab = qs.get('tab');
+            const uploaded = qs.get('uploaded');
+            if (!view && !uploaded) return;
+            adminReturnParamsApplied = true;
+            if (view === 'gallery' || uploaded) {
+                if (typeof switchView === 'function') switchView('gallery');
+                if (tab && typeof setGalTab === 'function') setGalTab(tab);
+                if (uploaded) {
+                    const inp = $('#galImg');
+                    if (inp) inp.value = uploaded;
+                    if (typeof renderGalFormPreview === 'function') renderGalFormPreview(uploaded);
+                    if (typeof setGalVidProgress === 'function') {
+                        setGalVidProgress(100, '', '✓ อัปโหลดวิดีโอเข้า assets/ แล้ว — กด "บันทึกผลงาน" เพื่อเพิ่มลงแกลอรี่ได้เลยค่ะ');
+                    }
+                    if (typeof toast === 'function') toast('นำลิงก์วิดีโอเข้าฟอร์มแล้ว กด "บันทึกผลงาน" ได้เลยค่ะ');
+                    setTimeout(() => {
+                        try { $('#galImg')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+                    }, 90);
+                }
+            } else if (view && typeof switchView === 'function') {
+                switchView(view);
+            }
+            try { history.replaceState(null, '', location.pathname); } catch (_) {}
+        }
+
         async function cloudBootstrap() {
             const isAdminPage = Boolean($('#adminAuthGate'));
             if (isAdminPage) {
@@ -10064,6 +10102,7 @@
                     else if (typeof renderDashboard === 'function') renderDashboard();
                     if (typeof initOrderFormDefaults === 'function') initOrderFormDefaults();
                     if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                    applyAdminUrlReturnParams();
                 };
                 try {
                     const [authRes, cached, meta] = await Promise.all([
@@ -16809,6 +16848,7 @@
             updateNavBadges();
             renderDashboard();
             initOrderFormDefaults();
+            applyAdminUrlReturnParams();
         }
     </script>
 </body>

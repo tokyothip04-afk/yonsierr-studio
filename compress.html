@@ -471,7 +471,7 @@
                 </div>
             </div>
             <nav class="nav-links">
-                <a class="nav-pill" href="./admin.html">⚙ หลังบ้าน</a>
+                <a class="nav-pill" id="backAdminLink" href="./admin.html">⚙ หลังบ้าน</a>
                 <a class="nav-pill" href="./index.html">🏠 หน้าร้าน</a>
             </nav>
         </header>
@@ -570,9 +570,14 @@
             inspectVideoFile,
             computeCompressionPlan,
             compressVideoWebCodecs
-        } from './video-compressor.js';
+        } from './video-compressor.js?v=3';
 
         const $ = s => document.querySelector(s);
+        const urlParams = new URLSearchParams(location.search);
+        const returnTab = urlParams.get('tab') || 'anim';
+        if (urlParams.has('tab') && $('#backAdminLink')) {
+            $('#backAdminLink').href = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}`;
+        }
 
         let currentFile = null;
         let currentMeta = null;
@@ -810,31 +815,23 @@
             btn.disabled = true;
             btn.textContent = 'กำลังอัปโหลด...';
             try {
-                const base64Data = await new Promise((resolve, reject) => {
-                    const r = new FileReader();
-                    r.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
-                    r.onload = () => resolve(String(r.result || ''));
-                    r.readAsDataURL(currentResult.file);
-                });
-                const res = await fetch('/api/upload', {
+                const res = await fetch('/api/upload?filename=' + encodeURIComponent(currentResult.file.name), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ filename: currentResult.file.name, contentBase64: base64Data })
+                    headers: { 'Content-Type': currentResult.file.type || 'video/mp4' },
+                    body: currentResult.file
                 });
                 const data = await res.json().catch(() => null);
-                if (!res.ok || !data?.ok) {
-                    throw new Error(data?.error || 'อัปโหลดไม่สำเร็จ');
+                if (!res.ok || !data?.ok || !data?.url) {
+                    throw new Error(data?.error || ('HTTP ' + res.status));
                 }
-                box.innerHTML = `
-                    <div style="font-weight:700;color:#065f46;margin-bottom:4px">✓ อัปโหลดเข้า GitHub assets/ แล้ว!</div>
-                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                        <input id="uploadedUrlInp" value="${data.url}" readonly style="flex:1;min-width:160px;padding:4px 8px;border-radius:8px;border:1px solid #9ecae6;font-size:12px">
-                        <button type="button" class="btn btn-sky" style="padding:5px 10px;font-size:11.5px" onclick="navigator.clipboard?.writeText(document.getElementById('uploadedUrlInp').value);this.textContent='คัดลอกแล้ว ✓'">คัดลอกลิงก์</button>
-                    </div>`;
+                box.innerHTML = '<div style="font-weight:700;color:#065f46">✓ อัปโหลดเข้า assets/ แล้ว! กำลังพากลับหน้าเพิ่มผลงาน Gallery...</div>';
                 box.classList.add('show');
+                const nextUrl = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}&uploaded=${encodeURIComponent(data.url)}`;
+                setTimeout(() => {
+                    window.location.href = nextUrl;
+                }, 450);
             } catch (err) {
                 showError(err?.message || 'อัปโหลดเข้า assets/ ไม่สำเร็จ');
-            } finally {
                 btn.disabled = false;
                 btn.textContent = '☁ อัปโหลดเข้า assets/ เลย';
             }
