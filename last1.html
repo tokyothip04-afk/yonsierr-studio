@@ -4511,7 +4511,11 @@
             if (data.updatedAt) lastCloudUpdatedAt = data.updatedAt;
             if (data.hasData && data.state) {
                 STATE = mergeLoadedState(data.state);
-                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) {}
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) { try { localStorage.removeItem(STORAGE_KEY); } catch (_2) {} }
+                if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
+                    const rb = getRenderBanners();
+                    if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
+                }
             } else if (isAdminMode && cloudAuthed) {
                 const putRes = await fetch('/api/state', {
                     method: 'PUT',
@@ -5863,23 +5867,25 @@
                 guestbook: ['Guestbook', { dataView: 'guestbook' }]
             };
 
-            const curBanner = h.banners[bSlideIdx] || h.banners[0] || {};
+            const renderBanners = getRenderBanners();
+            if (!renderBanners.length || bSlideIdx < 0 || bSlideIdx >= renderBanners.length) bSlideIdx = 0;
+            const rawCount = Math.max(1, h.banners.length);
+            const dotActive = bSlideIdx % rawCount;
+            const curBanner = h.banners[dotActive] || h.banners[0] || {};
             const bannerMenuOpen = openBlockMenu && openBlockMenu.idx === -1 && openBlockMenu.type === 'bannerlink';
             const bannerLinkPop = (!bPreview && bannerMenuOpen) ? `
                 <div class="vb-pop vb-pop-col vb-edit-only" onclick="event.stopPropagation()">
                     <div class="vb-pop-row">
-                        <span class="vb-pop-lbl">ลิงก์สไลด์ #${bSlideIdx + 1}:</span>
-                        ${LINK_TARGETS.map(([tv, tn]) => `<button type="button" class="vb-swatch ${(curBanner.linkTarget || '') === tv ? 'on' : ''}" onclick="setBannerSlideLink(${bSlideIdx}, {linkTarget:'${tv}'})">${tn}</button>`).join('')}
+                        <span class="vb-pop-lbl">ลิงก์สไลด์ #${dotActive + 1}:</span>
+                        ${LINK_TARGETS.map(([tv, tn]) => `<button type="button" class="vb-swatch ${(curBanner.linkTarget || '') === tv ? 'on' : ''}" onclick="setBannerSlideLink(${dotActive}, {linkTarget:'${tv}'})">${tn}</button>`).join('')}
                     </div>
                     ${curBanner.linkTarget === 'url' ? `
                         <div class="vb-pop-row">
-                            <input class="vb-art-search" type="url" value="${esc(curBanner.linkUrl || '')}" placeholder="วางลิงก์ https://..." oninput="setBannerSlideLink(${bSlideIdx}, {linkUrl:this.value}, false)">
+                            <input class="vb-art-search" type="url" value="${esc(curBanner.linkUrl || '')}" placeholder="วางลิงก์ https://..." oninput="setBannerSlideLink(${dotActive}, {linkUrl:this.value}, false)">
                         </div>` : ''}
                 </div>` : '';
 
-            const renderBanners = getRenderBanners();
             const isSingleBanner = h.banners.length <= 1;
-            const dotActive = bSlideIdx % Math.max(1, h.banners.length);
             return `
                 <section class="sf-hero">
                     <div class="sf-data-banner">
@@ -7060,6 +7066,7 @@
         }
 
         window.addEventListener('storage', e => {
+            if (typeof cloudMode !== 'undefined' && cloudMode) return;
             if (e.key === STORAGE_KEY) {
                 STATE = loadState();
                 ensureValidActiveMode();
