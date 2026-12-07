@@ -4168,6 +4168,7 @@
                     const data = await res.json().catch(() => null);
                     if (data && data.updatedAt) {
                         lastCloudUpdatedAt = data.updatedAt;
+                        idbWriteStateCache('admin', { state: STATE, updatedAt: data.updatedAt });
                         try { syncChannel?.postMessage({ type: 'state-updated', updatedAt: data.updatedAt }); } catch (_) {}
                     }
                     if (hint) {
@@ -4579,6 +4580,48 @@
             return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(ae.isContentEditable);
         }
 
+        function openStateCacheDb() {
+            return new Promise((resolve, reject) => {
+                if (typeof indexedDB === 'undefined') return reject(new Error('NO_IDB'));
+                const req = indexedDB.open('yonsierr_studio_cache', 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error || new Error('IDB_OPEN_ERR'));
+            });
+        }
+
+        async function idbReadStateCache(key) {
+            try {
+                const db = await openStateCacheDb();
+                return await new Promise(resolve => {
+                    const tx = db.transaction('kv', 'readonly');
+                    const getReq = tx.objectStore('kv').get(key);
+                    getReq.onsuccess = () => resolve(getReq.result || null);
+                    getReq.onerror = () => resolve(null);
+                    tx.oncomplete = () => { try { db.close(); } catch (_) {} };
+                    tx.onerror = () => { try { db.close(); } catch (_) {} };
+                });
+            } catch (_) {
+                return null;
+            }
+        }
+
+        async function idbWriteStateCache(key, value) {
+            try {
+                const db = await openStateCacheDb();
+                await new Promise(resolve => {
+                    const tx = db.transaction('kv', 'readwrite');
+                    tx.objectStore('kv').put(value, key);
+                    tx.oncomplete = () => { try { db.close(); } catch (_) {} resolve(); };
+                    tx.onerror = () => { try { db.close(); } catch (_) {} resolve(); };
+                    tx.onabort = () => { try { db.close(); } catch (_) {} resolve(); };
+                });
+            } catch (_) {}
+        }
+
         async function pullCloudState(isAdminMode = false) {
             const res = await fetch('/api/state', { cache: 'no-store' });
             if (!res.ok) return false;
@@ -4589,6 +4632,7 @@
             if (data.hasData && data.state) {
                 STATE = mergeLoadedState(data.state);
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STATE)); } catch (_) { try { localStorage.removeItem(STORAGE_KEY); } catch (_2) {} }
+                idbWriteStateCache(isAdminMode ? 'admin' : 'public', { state: STATE, updatedAt: lastCloudUpdatedAt });
                 if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
                     const rb = getRenderBanners();
                     if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
@@ -4677,14 +4721,64 @@
                     }
                     cloudAuthed = true;
                     if ($('#adminLogoutBtn')) $('#adminLogoutBtn').style.display = '';
-                    await pullCloudState(true);
+                    const [cached, meta] = await Promise.all([
+                        idbReadStateCache('admin'),
+                        fetch('/api/state?meta=1', { cache: 'no-store' }).then(r => r.ok ? r.json().catch(() => null) : null).catch(() => null)
+                    ]);
+                    if (cached && cached.state && meta && meta.ok && meta.updatedAt && cached.updatedAt === meta.updatedAt) {
+                        STATE = mergeLoadedState(cached.state);
+                        lastCloudUpdatedAt = cached.updatedAt;
+                        if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
+                            const rb = getRenderBanners();
+                            if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
+                        }
+                        if (typeof renderHeaderMeta === 'function') renderHeaderMeta();
+                        if (typeof updateNavBadges === 'function') updateNavBadges();
+                        if (typeof switchView === 'function' && typeof currentView !== 'undefined') switchView(currentView);
+                        if (typeof renderStorefrontCanvas === 'function' && (typeof simOpen === 'undefined' || simOpen)) renderStorefrontCanvas();
+                    } else {
+                        await pullCloudState(true);
+                    }
                     startCloudAutoSync(true);
                 } catch (_) {}
             } else {
+                let renderedCached = false;
                 try {
-                    const pulled = await pullCloudState(false);
-                    if (pulled) startCloudAutoSync(false);
+                    const cached = await idbReadStateCache('public');
+                    if (cached && cached.state) {
+                        STATE = mergeLoadedState(cached.state);
+                        lastCloudUpdatedAt = cached.updatedAt || '';
+                        if (typeof bSlideIdx !== 'undefined' && typeof getRenderBanners === 'function') {
+                            const rb = getRenderBanners();
+                            if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = 0;
+                        }
+                        document.title = (STATE?.home?.name || 'Yonsierr') + ' — Commission & Portfolio';
+                        if (typeof ensureValidActiveMode === 'function') ensureValidActiveMode();
+                        if (typeof renderBuilder === 'function') renderBuilder();
+                        renderedCached = true;
+                    }
+                    const metaRes = await fetch('/api/state?meta=1', { cache: 'no-store' });
+                    if (metaRes.ok) {
+                        const meta = await metaRes.json().catch(() => null);
+                        if (meta && meta.ok) {
+                            cloudMode = true;
+                            if (!renderedCached || !meta.updatedAt || meta.updatedAt !== lastCloudUpdatedAt) {
+                                await pullCloudState(false);
+                            }
+                            startCloudAutoSync(false);
+                            return;
+                        }
+                    }
                 } catch (_) {}
+                if (!renderedCached) {
+                    const pulled = await pullCloudState(false).catch(() => false);
+                    if (pulled) {
+                        startCloudAutoSync(false);
+                        return;
+                    }
+                    if (typeof ensureValidActiveMode === 'function') ensureValidActiveMode();
+                    if (typeof renderBuilder === 'function') renderBuilder();
+                }
             }
         }
 
@@ -7152,11 +7246,16 @@
         });
 
         document.addEventListener('DOMContentLoaded', () => {
-            const pName = STATE?.home?.name || 'Yonsierr';
-            document.title = pName + ' — Commission & Portfolio';
-            ensureValidActiveMode();
-            renderBuilder();
-            if (typeof cloudBootstrap === 'function') cloudBootstrap();
+            const win = $('#sfWindow');
+            if (win && (location.protocol === 'http:' || location.protocol === 'https:')) {
+                win.innerHTML = '<div style="padding:56px 20px;text-align:center;color:var(--ink-soft);font-size:13px;font-weight:600">✦ กำลังโหลดข้อมูลร้าน...</div>';
+            }
+            if (typeof cloudBootstrap === 'function') {
+                cloudBootstrap();
+            } else {
+                ensureValidActiveMode();
+                renderBuilder();
+            }
         });
     </script>
 </body>
