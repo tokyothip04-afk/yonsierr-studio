@@ -4307,6 +4307,24 @@
             object-fit: cover;
         }
 
+        .sf-gal-card.has-vid-poster video.sf-auto-vid,
+        .sf-art.has-vid-poster video.sf-auto-vid {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity .2s ease;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .sf-gal-card.has-vid-poster video.sf-auto-vid.is-playing,
+        .sf-art.has-vid-poster video.sf-auto-vid.is-playing {
+            opacity: 1;
+        }
+
         .sf-gal-actions {
             position: absolute;
             top: 6px;
@@ -6483,10 +6501,15 @@
             object-fit: cover;
         }
 
+        .art-thumb video.sf-auto-vid.is-playing {
+            opacity: 1 !important;
+        }
+
         .art-tag {
             position: absolute;
             top: 8px;
             left: 8px;
+            z-index: 2;
             font-size: 10px;
             font-weight: 700;
             padding: 2px 8px;
@@ -13137,6 +13160,7 @@
             if (!root || !root.querySelectorAll) return;
             root.querySelectorAll('video').forEach(v => {
                 try {
+                    v.classList.remove('is-playing');
                     v.pause();
                     v.removeAttribute('src');
                     v.load();
@@ -13147,12 +13171,18 @@
         function applyAutoVideoPlayback(vids, { maxPreview = 4, maxLegacy = 2, blocked = false } = {}) {
             if (!vids || !vids.length) return;
             if (blocked) {
-                vids.forEach(v => { try { v.pause(); } catch (_) {} });
+                vids.forEach(v => { try { v.classList.remove('is-playing'); v.pause(); } catch (_) {} });
                 return;
             }
             let playingPreview = 0;
             let playingLegacy = 0;
             vids.forEach(v => {
+                if (!v.dataset.playVisBound) {
+                    v.dataset.playVisBound = '1';
+                    v.addEventListener('playing', () => v.classList.add('is-playing'));
+                    v.addEventListener('pause', () => v.classList.remove('is-playing'));
+                    v.addEventListener('emptied', () => v.classList.remove('is-playing'));
+                }
                 const vis = v.dataset.sfVis === '1';
                 const isPrev = v.dataset.isPreview === '1';
                 const withinBudget = vis && (isPrev ? playingPreview < maxPreview : playingLegacy < maxLegacy);
@@ -13170,12 +13200,16 @@
                             }
                         });
                     }
-                    if (v.paused) {
+                    if (!v.paused && v.readyState >= 2) {
+                        v.classList.add('is-playing');
+                    } else if (v.paused) {
                         const p = v.play();
                         if (p && typeof p.catch === 'function') p.catch(() => {});
                     }
                 } else if (!v.paused) {
-                    try { v.pause(); } catch (_) {}
+                    try { v.classList.remove('is-playing'); v.pause(); } catch (_) {}
+                } else {
+                    v.classList.remove('is-playing');
                 }
             });
         }
@@ -14089,14 +14123,15 @@
                     const isVid = hasImg && isVideoUrl(a.img);
                     const thumbSrc = isVid ? (a.preview || a.img) : '';
                     const hasPreview = isVid && Boolean(a.preview);
+                    const hasVidPoster = isVid && Boolean(a.poster);
                     const mediaHtml = !hasImg
                         ? `<span>${esc(a.e)}</span>`
                         : (isVid
-                            ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;"></video><span class="sf-vid-full-hint">▶ กดดูเต็ม</span>`
+                            ? `${hasVidPoster ? `<img class="sf-vid-poster" src="${esc(a.poster)}" alt="${esc(a.t || '')}" loading="lazy" decoding="async">` : ''}<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;"></video><span class="sf-vid-full-hint">▶ กดดูเต็ม</span>`
                             : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`);
                     const clickAttr = (bPreview && realIdx >= 0) ? ` onclick="openSfLb(${realIdx})"` : '';
                     const cursorCss = (bPreview && realIdx >= 0) ? 'cursor:pointer;' : '';
-                    return `<div class="sf-art" style="background:${a.g};${cursorCss}"${clickAttr}>${mediaHtml}</div>`;
+                    return `<div class="sf-art ${hasVidPoster ? 'has-vid-poster' : ''}" style="background:${a.g};${cursorCss}"${clickAttr}>${mediaHtml}</div>`;
                 }).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -15601,8 +15636,9 @@
                 const badgeTxt = g.badge || (isVid ? '▶ วิดีโอ' : '');
                 const thumbSrc = isVid ? (g.preview || g.img) : '';
                 const hasPreview = isVid && Boolean(g.preview);
+                const hasVidPoster = isVid && Boolean(g.poster);
                 return `
-                            <div class="sf-gal-card sf-drag-item ${hasImg ? '' : 'is-emoji'}" data-gal-idx="${realIdx}" draggable="${bPreview ? 'false' : 'true'}"
+                            <div class="sf-gal-card sf-drag-item ${hasImg ? '' : 'is-emoji'} ${hasVidPoster ? 'has-vid-poster' : ''}" data-gal-idx="${realIdx}" draggable="${bPreview ? 'false' : 'true'}"
                                 onclick="${bPreview ? `openSfLb(${realIdx})` : `openGalItemEditor(${realIdx})`}" style="background:${g.g};${hasImg ? '' : `height:${mh}px;`}">
                                 ${!bPreview ? `
                                     <div class="sf-gal-actions vb-edit-only">
@@ -15611,7 +15647,7 @@
                                     </div>` : ''}
                                 ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
                                 ${badgeTxt ? `<span class="play-badge">${esc(badgeTxt)}</span>` : ''}
-                                ${hasImg ? (isVid ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" onloadedmetadata="layoutGalleryMasonry()" onloadeddata="layoutGalleryMasonry()"></video><span class="sf-vid-full-hint">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
+                                ${hasImg ? (isVid ? `${hasVidPoster ? `<img class="sf-vid-poster" src="${esc(g.poster)}" alt="${esc(g.t || '')}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">` : ''}<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" onloadedmetadata="layoutGalleryMasonry()" onloadeddata="layoutGalleryMasonry()"></video><span class="sf-vid-full-hint">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -17480,13 +17516,14 @@
                 const safeId = esc(String(g.id));
                 const vidThumbSrc = isVid ? (g.preview || g.img) : '';
                 const hasPreview = isVid && Boolean(g.preview);
+                const hasVidPoster = isVid && Boolean(g.poster);
                 const isBusy = busyPreviewIds.has(String(g.id));
                 const hasBoth = Boolean(g.preview && g.poster);
                 return `
                 <div class="art-card">
                     <div class="art-thumb" style="background:${g.g}">
                         <span class="art-tag">${esc(g.badge || ('#' + normGalCat(g)))}</span>
-                        ${g.img ? (isVid ? `<video class="sf-auto-vid" data-src="${esc(vidThumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" style="width:100%;height:100%;object-fit:cover;display:block"></video><span style="position:absolute;left:50%;bottom:5px;transform:translateX(-50%);font-size:9px;font-weight:700;color:#fff;background:rgba(24,34,48,.68);padding:2px 7px;border-radius:999px;white-space:nowrap;pointer-events:none">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async">`) : esc(g.e)}
+                        ${g.img ? (isVid ? `${hasVidPoster ? `<img class="sf-vid-poster" src="${esc(g.poster)}" alt="${esc(g.t || '')}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block">` : ''}<video class="sf-auto-vid" data-src="${esc(vidThumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" style="${hasVidPoster ? 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .2s ease;z-index:1;pointer-events:none' : 'width:100%;height:100%;object-fit:cover;display:block'}"></video><span style="position:absolute;left:50%;bottom:5px;transform:translateX(-50%);z-index:2;font-size:9px;font-weight:700;color:#fff;background:rgba(24,34,48,.68);padding:2px 7px;border-radius:999px;white-space:nowrap;pointer-events:none">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async">`) : esc(g.e)}
                     </div>
                     <div class="art-body">
                         <div class="gal-star-bar" title="ให้ดาวเพื่อจัดเรียง (ไม่แสดงหน้าร้าน)">
