@@ -1087,13 +1087,14 @@
         }
         .sf-page-pane {
             width: 100%;
-            will-change: transform, opacity;
         }
         .sf-page-pane.sf-enter-next {
-            animation: sfSlideInNext .26s cubic-bezier(.22, 1, .36, 1) both;
+            will-change: transform, opacity;
+            animation: sfSlideInNext .26s cubic-bezier(.22, 1, .36, 1) backwards;
         }
         .sf-page-pane.sf-enter-prev {
-            animation: sfSlideInPrev .26s cubic-bezier(.22, 1, .36, 1) both;
+            will-change: transform, opacity;
+            animation: sfSlideInPrev .26s cubic-bezier(.22, 1, .36, 1) backwards;
         }
         .sf-page-ghost {
             position: absolute;
@@ -1132,13 +1133,14 @@
         }
         .sf-comm-sub-pane {
             width: 100%;
-            will-change: transform, opacity;
         }
         .sf-comm-sub-pane.sub-enter-next {
-            animation: sfSubInNext .22s ease-out both;
+            will-change: transform, opacity;
+            animation: sfSubInNext .22s ease-out backwards;
         }
         .sf-comm-sub-pane.sub-enter-prev {
-            animation: sfSubInPrev .22s ease-out both;
+            will-change: transform, opacity;
+            animation: sfSubInPrev .22s ease-out backwards;
         }
         @keyframes sfSubInNext {
             from { opacity: 0; transform: translateX(22px); }
@@ -3366,6 +3368,9 @@
         .vb-block.vb-h4 { min-height: 310px; }
         .vb-block.vb-h5 { min-height: 390px; }
         .vb-block.vb-h6 { min-height: 470px; }
+        .sf-window:not(.preview-only) .vb-block .sf-panel-tag {
+            padding-left: 26px;
+        }
         .vb-body {
             flex: 1;
             display: flex;

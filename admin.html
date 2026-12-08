@@ -2098,15 +2098,16 @@
 
         .sf-page-pane {
             width: 100%;
-            will-change: transform, opacity;
         }
 
         .sf-page-pane.sf-enter-next {
-            animation: sfSlideInNext .26s cubic-bezier(.22, 1, .36, 1) both;
+            will-change: transform, opacity;
+            animation: sfSlideInNext .26s cubic-bezier(.22, 1, .36, 1) backwards;
         }
 
         .sf-page-pane.sf-enter-prev {
-            animation: sfSlideInPrev .26s cubic-bezier(.22, 1, .36, 1) both;
+            will-change: transform, opacity;
+            animation: sfSlideInPrev .26s cubic-bezier(.22, 1, .36, 1) backwards;
         }
 
         .sf-page-ghost {
@@ -2154,15 +2155,16 @@
 
         .sf-comm-sub-pane {
             width: 100%;
-            will-change: transform, opacity;
         }
 
         .sf-comm-sub-pane.sub-enter-next {
-            animation: sfSubInNext .22s ease-out both;
+            will-change: transform, opacity;
+            animation: sfSubInNext .22s ease-out backwards;
         }
 
         .sf-comm-sub-pane.sub-enter-prev {
-            animation: sfSubInPrev .22s ease-out both;
+            will-change: transform, opacity;
+            animation: sfSubInPrev .22s ease-out backwards;
         }
 
         @keyframes sfSubInNext {
@@ -4867,6 +4869,10 @@
             cursor: grabbing;
         }
 
+        .sf-window:not(.preview-only) .vb-block .sf-panel-tag {
+            padding-left: 26px;
+        }
+
         .vb-body {
             flex: 1;
             display: flex;
@@ -5495,7 +5501,7 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            padding: 12px 14px 16px;
+            padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
             border-radius: 22px 22px 0 0;
             background: rgba(255, 255, 255, .98);
             border: 2px solid var(--sky-deep);
