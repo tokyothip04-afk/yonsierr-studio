@@ -1463,8 +1463,9 @@
 
         .sf-window > .sf-sticky,
         .sf-sticky {
-            position: relative;
-            top: auto;
+            position: -webkit-sticky;
+            position: sticky;
+            top: 0;
             z-index: 200;
             background: rgba(255, 255, 255, .86);
             backdrop-filter: blur(10px);
@@ -1472,6 +1473,10 @@
             border-bottom: 0;
             padding: 14px 14px 10px;
             border-radius: 34px 34px 0 0;
+        }
+
+        .sim-overlay .sf-sticky {
+            top: 42px;
         }
 
         .sf-topbar {
@@ -2357,9 +2362,13 @@
             }
 
             .sf-sticky {
-                top: auto;
+                top: 0;
                 padding: 8px 12px;
                 border-radius: 0;
+            }
+
+            .sim-overlay .sf-sticky {
+                top: 40px;
             }
 
             .sf-nav {
