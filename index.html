@@ -2034,6 +2034,12 @@
         }
         .sf-scope {
             display: flex;
+            flex-direction: column;
+            gap: 6px;
+            align-items: stretch;
+        }
+        .sf-scope-group {
+            display: flex;
             flex-wrap: wrap;
             gap: 6px;
             align-items: center;
@@ -6859,6 +6865,23 @@
             if (b.type === 'scope') {
                 const items = ensureScopeItems(b);
                 const icoMap = { yes: '✓', maybe: '○', no: '✕' };
+                const renderScopeTag = (it, si, lv) => {
+                    const ico = icoMap[lv] || '✓';
+                    return bPreview
+                        ? `<span class="sf-scope-tag ${lv}">${ico} ${esc(it.t)}</span>`
+                        : `<span class="sf-scope-tag ${lv} is-edit">
+                                    <button type="button" class="sf-scope-act" title="สลับ: ชิวๆ (✓) / พอได้ (○) / ไม่รับ (✕)" onclick="toggleSfScopeOk(${idx}, ${si})">${ico}</button>
+                                    <span class="sf-scope-txt" ${edAttr()} oninput="ensureScopeItems(getActiveBlockArray()[${idx}])[${si}].t=this.textContent;persist()">${esc(it.t)}</span>
+                                    <button type="button" class="sf-scope-del" title="ลบรายการ" onclick="deleteSfScopeItem(${idx}, ${si})">×</button>
+                                </span>`;
+                };
+                const groupedHtml = ['no', 'maybe', 'yes'].map(lv => {
+                    const group = items
+                        .map((it, si) => ({ it, si, itemLv: getScopeLevel(it) }))
+                        .filter(x => x.itemLv === lv);
+                    if (!group.length) return '';
+                    return `<div class="sf-scope-group">${group.map(x => renderScopeTag(x.it, x.si, lv)).join('')}</div>`;
+                }).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
                         <div class="sf-panel-tag">
@@ -6869,19 +6892,7 @@
                                 <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, 'no')">+ ✕ ไม่รับ</button>
                             </div>
                         </div>
-                        <div class="sf-scope">
-                            ${items.map((it, si) => {
-                    const lv = getScopeLevel(it);
-                    const ico = icoMap[lv] || '✓';
-                    return bPreview
-                        ? `<span class="sf-scope-tag ${lv}">${ico} ${esc(it.t)}</span>`
-                        : `<span class="sf-scope-tag ${lv} is-edit">
-                                    <button type="button" class="sf-scope-act" title="สลับ: ชิวๆ (✓) / พอได้ (○) / ไม่รับ (✕)" onclick="toggleSfScopeOk(${idx}, ${si})">${ico}</button>
-                                    <span class="sf-scope-txt" ${edAttr()} oninput="ensureScopeItems(getActiveBlockArray()[${idx}])[${si}].t=this.textContent;persist()">${esc(it.t)}</span>
-                                    <button type="button" class="sf-scope-del" title="ลบรายการ" onclick="deleteSfScopeItem(${idx}, ${si})">×</button>
-                                </span>`;
-                }).join('')}
-                        </div>
+                        <div class="sf-scope">${groupedHtml}</div>
                     </article>`;
             }
             if (b.type === 'info') {
