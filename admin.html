@@ -1027,10 +1027,11 @@
 
         .sf-folder-name {
             font-family: 'Comfortaa', 'Mali', sans-serif;
-            font-size: 13.5px;
+            font-size: 16px;
             font-weight: 800;
-            color: var(--jade);
+            color: #1b4d3e;
             line-height: 1.25;
+            letter-spacing: -0.01em;
         }
 
         .sf-folder-status {
@@ -1058,10 +1059,10 @@
         }
 
         .sf-folder-price {
-            font-size: 11px;
-            font-weight: 700;
+            font-size: 10.5px;
+            font-weight: 600;
             color: var(--ink-soft);
-            margin-top: 2px;
+            margin-top: 3px;
         }
 
         .sf-folder-arrow {
@@ -4779,7 +4780,6 @@
         .sf-window .sf-acc-head > span:first-child,
         .sf-window .sf-tos-list b,
         .sf-window .sf-comm-title,
-        .sf-window .sf-folder-name,
         .sf-window .sf-rate-hero .title,
         .sf-window .sf-total .num,
         .sf-lightbox h3 {
@@ -14579,7 +14579,6 @@
                         </button>` : ''}
                     <div class="sf-folder-grid">
                         ${commList.map((s, idx) => {
-                const minP = getServiceMinPrice(s.id);
                 const isPaused = s.commsStatus === 'paused';
                 const coverHtml = s.coverImg
                     ? `<div class="sf-folder-cover"><img src="${esc(s.coverImg)}" alt="${esc(s.name)}" data-ico="${esc(s.icon)}" loading="lazy" onerror="this.parentElement.outerHTML='<div class=\\'sf-folder-ico\\'>'+(this.dataset.ico||'✨')+'</div>'"></div>`
@@ -14593,7 +14592,7 @@
                                 <div class="sf-folder-bottom">
                                     <div class="sf-folder-meta">
                                         <div class="sf-folder-name">${esc(s.name)}</div>
-                                        <div class="sf-folder-price">${minP !== null ? `เริ่มต้น ${fmt(minP)}` : 'ดูรายละเอียดเรทราคา'}</div>
+                                        <div class="sf-folder-price">ดูรายละเอียดเรทราคา</div>
                                     </div>
                                     <span class="sf-folder-arrow" aria-hidden="true">→</span>
                                 </div>
