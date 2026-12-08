@@ -4529,7 +4529,7 @@
             display: none;
             align-items: center;
             justify-content: center;
-            padding: 20px;
+            padding: 14px;
         }
 
         .sf-lightbox.open {
@@ -4538,18 +4538,22 @@
 
         .sf-lb-box {
             width: 100%;
-            max-width: 520px;
+            max-width: min(860px, 95vw);
+            max-height: 94vh;
+            display: flex;
+            flex-direction: column;
             background: #fff;
             border: 2px solid var(--line);
-            border-radius: 26px;
-            padding: 14px;
+            border-radius: 24px;
+            padding: 10px 12px 12px;
             position: relative;
         }
 
         .sf-lb-art {
             position: relative;
-            min-height: 180px;
-            max-height: 68vh;
+            flex: 1 1 auto;
+            min-height: 200px;
+            max-height: 78vh;
             border-radius: var(--sf-radius);
             display: grid;
             place-items: center;
@@ -4572,7 +4576,7 @@
         .sf-lb-art video {
             width: 100%;
             height: auto;
-            max-height: 66vh;
+            max-height: 78vh;
             object-fit: contain;
             display: block;
             border-radius: var(--sf-radius);
@@ -4617,7 +4621,7 @@
         .sf-lb-art .sf-lb-unmute-btn {
             position: absolute;
             top: 10px;
-            right: 10px;
+            left: 10px;
             z-index: 5;
             display: inline-flex;
             align-items: center;
@@ -4635,14 +4639,18 @@
 
         .sf-lb-close {
             position: absolute;
-            top: -12px;
+            top: -10px;
             right: -8px;
-            width: 32px;
-            height: 32px;
+            z-index: 20;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             border: 2px solid var(--line);
             background: var(--lemon);
             font-size: 16px;
+            display: grid;
+            place-items: center;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, .22);
             cursor: pointer;
         }
 
