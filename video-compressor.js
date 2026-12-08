@@ -155,6 +155,59 @@ export function computeCompressionPlan({
     };
 }
 
+export function computeDefaultPreviewRange(duration) {
+    const dur = Math.max(0.5, Number(duration) || 1);
+    if (dur <= 5) {
+        return { startSec: 0, durationSec: Number(dur.toFixed(1)) };
+    }
+    const adaptive = Math.max(5, Math.min(10, Math.round(dur * 0.5)));
+    const durationSec = Math.min(dur, adaptive);
+    return { startSec: 0, durationSec: Number(durationSec.toFixed(1)) };
+}
+
+export function clampPreviewRange(duration, startSec, durationSec) {
+    const dur = Math.max(0.5, Number(duration) || 1);
+    const def = computeDefaultPreviewRange(dur);
+    const minLen = Math.min(2, dur);
+    const maxLen = Math.min(10, dur);
+    const rawDur = Number(durationSec);
+    const len = (Number.isFinite(rawDur) && rawDur > 0)
+        ? Math.min(maxLen, Math.max(minLen, rawDur))
+        : def.durationSec;
+    const rawStart = Number(startSec);
+    const start = Math.min(Math.max(0, dur - len), Math.max(0, Number.isFinite(rawStart) ? rawStart : def.startSec));
+    return {
+        startSec: Number(start.toFixed(2)),
+        durationSec: Number(len.toFixed(2)),
+        endSec: Number(Math.min(dur, start + len).toFixed(2))
+    };
+}
+
+export function computePreviewPlan(meta = {}, previewOpts = {}) {
+    const maxLongEdge = Math.max(160, Number(previewOpts.maxLongEdge) || 480);
+    const targetFps = Math.max(12, Math.min(Math.round(meta?.origFps || 24), Number(previewOpts.maxFps) || 18));
+    const videoBitrate = Math.max(200_000, Math.round(Number(previewOpts.videoBitrate) || 420_000));
+    const w0 = Math.max(2, Number(meta?.origWidth) || 1280);
+    const h0 = Math.max(2, Number(meta?.origHeight) || 720);
+    const longEdge = Math.max(w0, h0);
+    const scale = longEdge > maxLongEdge ? (maxLongEdge / longEdge) : 1;
+    const targetWidth = Math.max(2, Math.round((w0 * scale) / 2) * 2);
+    const targetHeight = Math.max(2, Math.round((h0 * scale) / 2) * 2);
+    const { startSec, durationSec, endSec } = clampPreviewRange(meta?.duration, previewOpts.startSec, previewOpts.durationSec);
+    const estimatedBytes = Math.round((videoBitrate / 8) * durationSec);
+    return {
+        startSec,
+        durationSec,
+        endSec,
+        targetWidth,
+        targetHeight,
+        targetFps,
+        videoBitrate,
+        maxLongEdge,
+        estimatedBytes
+    };
+}
+
 function getBoxDescriptionBytes(MP4Box, mp4boxfile, trackId) {
     const trak = mp4boxfile.getTrackById(trackId);
     const entries = trak?.mdia?.minf?.stbl?.stsd?.entries || [];
@@ -393,17 +446,42 @@ async function pickVideoEncoderConfig(width, height, bitrate, framerate) {
     throw new Error('VIDEO_ENCODER_UNSUPPORTED');
 }
 
+function createWorkCanvas(w, h) {
+    const canvas = (typeof OffscreenCanvas !== 'undefined')
+        ? new OffscreenCanvas(w, h)
+        : Object.assign(document.createElement('canvas'), { width: w, height: h });
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    return { canvas, ctx };
+}
+
+function drawRotatedVideoFrame(ctx, frame, w, h, rot) {
+    ctx.save();
+    if (rot === 90) {
+        ctx.translate(w, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(frame, 0, 0, h, w);
+    } else if (rot === 270) {
+        ctx.translate(0, h);
+        ctx.rotate(-Math.PI / 2);
+        ctx.drawImage(frame, 0, 0, h, w);
+    } else if (rot === 180) {
+        ctx.translate(w, h);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(frame, 0, 0, w, h);
+    } else {
+        ctx.drawImage(frame, 0, 0, w, h);
+    }
+    ctx.restore();
+}
+
 async function captureCanvasPosterBlob(srcCanvas, w, h, maxEdge = 1080, quality = 0.88) {
     const longEdge = Math.max(w || 1, h || 1);
     const scale = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
     const pw = Math.max(2, Math.round((w || 2) * scale));
     const ph = Math.max(2, Math.round((h || 2) * scale));
-    const outCanvas = (typeof OffscreenCanvas !== 'undefined')
-        ? new OffscreenCanvas(pw, ph)
-        : Object.assign(document.createElement('canvas'), { width: pw, height: ph });
-    const octx = outCanvas.getContext('2d');
-    octx.imageSmoothingEnabled = true;
-    octx.imageSmoothingQuality = 'high';
+    const { canvas: outCanvas, ctx: octx } = createWorkCanvas(pw, ph);
     octx.drawImage(srcCanvas, 0, 0, pw, ph);
     if (typeof outCanvas.convertToBlob === 'function') {
         return await outCanvas.convertToBlob({ type: 'image/jpeg', quality });
@@ -411,37 +489,47 @@ async function captureCanvasPosterBlob(srcCanvas, w, h, maxEdge = 1080, quality 
     return await new Promise(resolve => outCanvas.toBlob(b => resolve(b || null), 'image/jpeg', quality));
 }
 
-export async function captureVideoPosterBlob(file, maxEdge = 1080, quality = 0.88) {
+export async function captureVideoPosterBlob(file, maxEdge = 1080, quality = 0.88, atSec = 0.05) {
     if (!file) return null;
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
-    video.src = url + '#t=0.05';
+    const seekReq = Math.max(0.05, Number(atSec) || 0.05);
+    const useSeek = seekReq > 0.1;
+    video.src = useSeek ? url : (url + '#t=0.05');
     try {
         await new Promise((resolve, reject) => {
-            const t = setTimeout(() => reject(new Error('POSTER_TIMEOUT')), 5000);
-            const done = () => { clearTimeout(t); resolve(); };
-            video.onloadeddata = done;
-            video.onseeked = done;
+            const t = setTimeout(() => reject(new Error('POSTER_TIMEOUT')), 6000);
+            const finish = () => { clearTimeout(t); resolve(); };
             video.onerror = () => { clearTimeout(t); reject(new Error('POSTER_ERR')); };
+            if (!useSeek) {
+                video.onloadeddata = finish;
+                video.onseeked = finish;
+            } else {
+                video.onloadedmetadata = () => {
+                    const maxT = Number.isFinite(video.duration) && video.duration > 0.12
+                        ? Math.max(0.05, video.duration - 0.08)
+                        : seekReq;
+                    const target = Math.min(seekReq, maxT);
+                    if (Math.abs((video.currentTime || 0) - target) < 0.04 && video.readyState >= 2) {
+                        finish();
+                        return;
+                    }
+                    video.onseeked = finish;
+                    try {
+                        video.currentTime = target;
+                    } catch (_) {
+                        finish();
+                    }
+                };
+            }
         });
         const vw = video.videoWidth || 0;
         const vh = video.videoHeight || 0;
         if (!vw || !vh) return null;
-        const longEdge = Math.max(vw, vh);
-        const scale = longEdge > maxEdge ? (maxEdge / longEdge) : 1;
-        const pw = Math.max(2, Math.round(vw * scale));
-        const ph = Math.max(2, Math.round(vh * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = pw;
-        canvas.height = ph;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(video, 0, 0, pw, ph);
-        return await new Promise(resolve => canvas.toBlob(b => resolve(b || null), 'image/jpeg', quality));
+        return await captureCanvasPosterBlob(video, vw, vh, maxEdge, quality);
     } catch (_) {
         return null;
     } finally {
@@ -454,7 +542,7 @@ export async function captureVideoPosterBlob(file, maxEdge = 1080, quality = 0.8
     }
 }
 
-async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
+async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal, posterAtSec = 0 }) {
     const { Muxer, ArrayBufferTarget } = await loadMediaLibs();
     const { videoTrack, audioTrack, videoSamples, audioSamples, videoDescription, audioDescription, meta } = parsed;
 
@@ -537,18 +625,7 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
     const muxer = new Muxer(muxerOpts);
 
     // Offscreen / hidden scaling canvas
-    let canvas, ctx;
-    if (typeof OffscreenCanvas !== 'undefined') {
-        canvas = new OffscreenCanvas(plan.targetWidth, plan.targetHeight);
-        ctx = canvas.getContext('2d');
-    } else {
-        canvas = document.createElement('canvas');
-        canvas.width = plan.targetWidth;
-        canvas.height = plan.targetHeight;
-        ctx = canvas.getContext('2d');
-    }
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    const { canvas, ctx } = createWorkCanvas(plan.targetWidth, plan.targetHeight);
 
     let videoDecoder = null;
     let videoEncoder = null;
@@ -579,10 +656,12 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
             ? Math.floor(1_000_000 / plan.targetFps)
             : 0;
         const keyFrameEveryN = Math.max(1, Math.round(plan.targetFps));
+        const posterTargetUs = Math.max(0, Math.round((Number(posterAtSec) || 0) * 1_000_000));
         let lastKeptTsUs = -Infinity;
         let encodedFrameIdx = 0;
         let decodedCount = 0;
-        let posterPromise = null;
+        let firstPosterPromise = null;
+        let targetPosterPromise = null;
 
         videoDecoder = new VideoDecoder({
             output: frame => {
@@ -596,27 +675,13 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
 
                     const w = plan.targetWidth;
                     const h = plan.targetHeight;
-                    const rot = meta.rotationDeg || 0;
-                    ctx.save();
-                    if (rot === 90) {
-                        ctx.translate(w, 0);
-                        ctx.rotate(Math.PI / 2);
-                        ctx.drawImage(frame, 0, 0, h, w);
-                    } else if (rot === 270) {
-                        ctx.translate(0, h);
-                        ctx.rotate(-Math.PI / 2);
-                        ctx.drawImage(frame, 0, 0, h, w);
-                    } else if (rot === 180) {
-                        ctx.translate(w, h);
-                        ctx.rotate(Math.PI);
-                        ctx.drawImage(frame, 0, 0, w, h);
-                    } else {
-                        ctx.drawImage(frame, 0, 0, w, h);
-                    }
-                    ctx.restore();
+                    drawRotatedVideoFrame(ctx, frame, w, h, meta.rotationDeg || 0);
 
-                    if (encodedFrameIdx === 0 && !posterPromise) {
-                        posterPromise = captureCanvasPosterBlob(canvas, w, h, 1080, 0.88).catch(() => null);
+                    if (encodedFrameIdx === 0 && !firstPosterPromise) {
+                        firstPosterPromise = captureCanvasPosterBlob(canvas, w, h, 1080, 0.88).catch(() => null);
+                    }
+                    if (posterTargetUs > 50_000 && !targetPosterPromise && ts >= posterTargetUs) {
+                        targetPosterPromise = captureCanvasPosterBlob(canvas, w, h, 1080, 0.88).catch(() => null);
                     }
 
                     const scaledFrame = new VideoFrame(canvas, {
@@ -756,7 +821,10 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
             onProgress(95, 'กำลังจัดแพ็กเกจไฟล์ MP4 (FastStart)...');
         }
         muxer.finalize();
-        const posterBlob = posterPromise ? await posterPromise.catch(() => null) : null;
+        let posterBlob = targetPosterPromise ? await targetPosterPromise.catch(() => null) : null;
+        if (!posterBlob && firstPosterPromise) {
+            posterBlob = await firstPosterPromise.catch(() => null);
+        }
         return { buffer: muxerTarget.buffer, posterBlob };
     } finally {
         try { if (videoDecoder && videoDecoder.state !== 'closed') videoDecoder.close(); } catch (_) {}
@@ -764,6 +832,264 @@ async function runWebCodecsEncodePass(parsed, plan, { onProgress, signal }) {
         try { if (audioDecoder && audioDecoder.state !== 'closed') audioDecoder.close(); } catch (_) {}
         try { if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close(); } catch (_) {}
     }
+}
+
+async function runPreviewEncodePass(parsed, previewPlan, { onProgress, signal, capturePoster = false } = {}) {
+    const { Muxer, ArrayBufferTarget } = await loadMediaLibs();
+    const { videoTrack, videoSamples, videoDescription, meta } = parsed;
+
+    const vDecCfg = {
+        codec: videoTrack.codec,
+        codedWidth: meta.codedWidth,
+        codedHeight: meta.codedHeight
+    };
+    if (videoDescription) vDecCfg.description = videoDescription;
+
+    const decSupport = await VideoDecoder.isConfigSupported(vDecCfg).catch(() => ({ supported: false }));
+    if (!decSupport?.supported) {
+        throw new Error(`UNSUPPORTED_INPUT_CODEC:${videoTrack.codec}`);
+    }
+
+    const vEncCfg = await pickVideoEncoderConfig(
+        previewPlan.targetWidth,
+        previewPlan.targetHeight,
+        previewPlan.videoBitrate,
+        previewPlan.targetFps
+    );
+
+    const muxerTarget = new ArrayBufferTarget();
+    const muxer = new Muxer({
+        target: muxerTarget,
+        fastStart: 'in-memory',
+        firstTimestampBehavior: 'offset',
+        video: {
+            codec: 'avc',
+            width: previewPlan.targetWidth,
+            height: previewPlan.targetHeight
+        }
+    });
+
+    const { canvas, ctx } = createWorkCanvas(previewPlan.targetWidth, previewPlan.targetHeight);
+
+    let videoDecoder = null;
+    let videoEncoder = null;
+    let codecError = null;
+
+    const checkAbort = () => {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        if (codecError) throw codecError;
+    };
+
+    try {
+        videoEncoder = new VideoEncoder({
+            output: (chunk, encMeta) => {
+                muxer.addVideoChunk(chunk, encMeta);
+            },
+            error: err => {
+                codecError = err instanceof Error ? err : new Error('PREVIEW_ENCODER_ERROR');
+            }
+        });
+        videoEncoder.configure(vEncCfg);
+
+        const vidScale = videoTrack.timescale || 90000;
+        let minVidCts = 0;
+        for (const s of videoSamples) {
+            if (s.cts < minVidCts) minVidCts = s.cts;
+        }
+
+        const startUs = Math.max(0, Math.round((previewPlan.startSec || 0) * 1_000_000));
+        const endUs = Math.max(startUs + 500_000, Math.round((previewPlan.endSec || previewPlan.durationSec || 5) * 1_000_000));
+
+        let firstInRangeIdx = 0;
+        if (startUs > 0) {
+            const found = videoSamples.findIndex(s => Math.round(((s.cts - minVidCts) / vidScale) * 1_000_000) >= startUs);
+            firstInRangeIdx = found >= 0 ? found : 0;
+        }
+        let decodeStartIdx = firstInRangeIdx;
+        while (decodeStartIdx > 0 && !videoSamples[decodeStartIdx].is_sync) {
+            decodeStartIdx--;
+        }
+
+        const minFrameIntervalUs = (meta.origFps > previewPlan.targetFps)
+            ? Math.floor(1_000_000 / previewPlan.targetFps)
+            : 0;
+        const keyFrameEveryN = Math.max(1, Math.round(previewPlan.targetFps));
+        const estSamples = Math.max(1, Math.min(videoSamples.length - decodeStartIdx, Math.ceil((previewPlan.durationSec + 2) * (meta.origFps || 24))));
+
+        let lastKeptTsUs = -Infinity;
+        let firstKeptTsUs = -1;
+        let lastOutTsUs = -1;
+        let encodedFrameIdx = 0;
+        let decodedCount = 0;
+        let posterPromise = null;
+
+        videoDecoder = new VideoDecoder({
+            output: frame => {
+                try {
+                    decodedCount++;
+                    const ts = frame.timestamp;
+                    if (ts < startUs - 10_000 || ts > endUs + 20_000) {
+                        return;
+                    }
+                    if (minFrameIntervalUs > 0 && lastKeptTsUs >= 0 && (ts - lastKeptTsUs) < (minFrameIntervalUs * 0.85)) {
+                        return;
+                    }
+                    lastKeptTsUs = ts;
+                    if (firstKeptTsUs < 0) firstKeptTsUs = ts;
+
+                    const rot = meta.rotationDeg || 0;
+                    if (capturePoster && !posterPromise) {
+                        const ow = Math.max(2, meta.origWidth || previewPlan.targetWidth);
+                        const oh = Math.max(2, meta.origHeight || previewPlan.targetHeight);
+                        const pLong = Math.max(ow, oh);
+                        const pScale = pLong > 1080 ? (1080 / pLong) : 1;
+                        const pw = Math.max(2, Math.round(ow * pScale));
+                        const ph = Math.max(2, Math.round(oh * pScale));
+                        const { canvas: pCanvas, ctx: pCtx } = createWorkCanvas(pw, ph);
+                        drawRotatedVideoFrame(pCtx, frame, pw, ph, rot);
+                        posterPromise = (typeof pCanvas.convertToBlob === 'function')
+                            ? pCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.88 }).catch(() => null)
+                            : new Promise(r => pCanvas.toBlob(b => r(b || null), 'image/jpeg', 0.88));
+                    }
+
+                    const w = previewPlan.targetWidth;
+                    const h = previewPlan.targetHeight;
+                    drawRotatedVideoFrame(ctx, frame, w, h, rot);
+
+                    const frameDur = frame.duration || Math.round(1_000_000 / previewPlan.targetFps);
+                    let outTs = Math.max(0, ts - firstKeptTsUs);
+                    if (lastOutTsUs >= 0 && outTs <= lastOutTsUs) {
+                        outTs = lastOutTsUs + Math.max(1000, Math.round(frameDur));
+                    }
+                    lastOutTsUs = outTs;
+
+                    const scaledFrame = new VideoFrame(canvas, { timestamp: outTs, duration: frameDur });
+                    const isKey = (encodedFrameIdx % keyFrameEveryN) === 0;
+                    encodedFrameIdx++;
+                    videoEncoder.encode(scaledFrame, { keyFrame: isKey });
+                    scaledFrame.close();
+
+                    if (typeof onProgress === 'function' && encodedFrameIdx % 4 === 0) {
+                        const pct = Math.min(92, 10 + Math.round((decodedCount / estSamples) * 82));
+                        onProgress(pct, 'กำลังสร้างคลิปพรีวิวสั้นสำหรับการ์ดเล็ก...');
+                    }
+                } catch (err) {
+                    codecError = err instanceof Error ? err : new Error('PREVIEW_FRAME_ERROR');
+                } finally {
+                    frame.close();
+                }
+            },
+            error: err => {
+                codecError = err instanceof Error ? err : new Error('PREVIEW_DECODER_ERROR');
+            }
+        });
+        videoDecoder.configure(vDecCfg);
+
+        let pastEndCount = 0;
+        for (let i = decodeStartIdx; i < videoSamples.length; i++) {
+            checkAbort();
+            const s = videoSamples[i];
+            const tsUs = Math.max(0, Math.round(((s.cts - minVidCts) / vidScale) * 1_000_000));
+            const durUs = Math.max(1, Math.round((s.duration / vidScale) * 1_000_000));
+            if (tsUs > endUs + 1_500_000) {
+                pastEndCount++;
+                if (pastEndCount >= 16) break;
+            } else {
+                pastEndCount = 0;
+            }
+            videoDecoder.decode(new EncodedVideoChunk({
+                type: s.is_sync ? 'key' : 'delta',
+                timestamp: tsUs,
+                duration: durUs,
+                data: s.data
+            }));
+            if (videoDecoder.decodeQueueSize > 8 || videoEncoder.encodeQueueSize > 8) {
+                await new Promise(r => setTimeout(r, 4));
+            }
+        }
+
+        checkAbort();
+        await videoDecoder.flush();
+        checkAbort();
+        await videoEncoder.flush();
+        checkAbort();
+
+        const posterBlob = posterPromise ? await posterPromise.catch(() => null) : null;
+        if (encodedFrameIdx <= 0) {
+            return { buffer: new ArrayBuffer(0), posterBlob, frameCount: 0 };
+        }
+        muxer.finalize();
+        return { buffer: muxerTarget.buffer, posterBlob, frameCount: encodedFrameIdx };
+    } finally {
+        try { if (videoDecoder && videoDecoder.state !== 'closed') videoDecoder.close(); } catch (_) {}
+        try { if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close(); } catch (_) {}
+    }
+}
+
+async function generatePreviewArtifact(parsed, previewOpts, { stem = 'video', signal, capturePoster = false, onProgress } = {}) {
+    let previewPlan = computePreviewPlan(parsed.meta, previewOpts);
+    let prevRes = await runPreviewEncodePass(parsed, previewPlan, {
+        signal,
+        capturePoster,
+        onProgress
+    });
+    if ((!prevRes || prevRes.frameCount === 0) && previewPlan.startSec > 0) {
+        previewPlan = computePreviewPlan(parsed.meta, { ...previewOpts, startSec: 0 });
+        prevRes = await runPreviewEncodePass(parsed, previewPlan, {
+            signal,
+            capturePoster
+        });
+    }
+    let previewBlob = null;
+    let previewFile = null;
+    if (prevRes && prevRes.frameCount > 0 && prevRes.buffer?.byteLength) {
+        previewBlob = new Blob([prevRes.buffer], { type: 'video/mp4' });
+        const safeStem = String(stem || 'video').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 24) || 'video';
+        previewFile = new File([previewBlob], `prev-${safeStem}.mp4`, { type: 'video/mp4' });
+    }
+    return {
+        previewBlob,
+        previewFile,
+        previewPlan,
+        posterBlob: prevRes?.posterBlob || null
+    };
+}
+
+export async function createVideoPreviewAndPoster(file, options = {}) {
+    if (!isWebCodecsSupported()) {
+        throw new Error('WEBCODECS_UNSUPPORTED');
+    }
+    const {
+        startSec,
+        durationSec,
+        maxLongEdge = 480,
+        maxFps = 18,
+        videoBitrate = 420_000,
+        onProgress,
+        signal
+    } = options;
+    if (typeof onProgress === 'function') onProgress(5, 'กำลังวิเคราะห์ไฟล์วิดีโอ...');
+    const parsed = await parseMp4WithBox(file, { collectSamples: true, signal });
+    const stem = (file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+    const previewOpts = { startSec, durationSec, maxLongEdge, maxFps, videoBitrate };
+    const artifact = await generatePreviewArtifact(parsed, previewOpts, {
+        stem,
+        signal,
+        capturePoster: true,
+        onProgress
+    });
+    let posterBlob = artifact.posterBlob;
+    if (!posterBlob) {
+        posterBlob = await captureVideoPosterBlob(file, 1080, 0.88, artifact.previewPlan.startSec);
+    }
+    if (typeof onProgress === 'function') onProgress(100, 'เสร็จสิ้น!');
+    return {
+        previewBlob: artifact.previewBlob,
+        previewFile: artifact.previewFile,
+        posterBlob,
+        previewPlan: artifact.previewPlan,
+        meta: parsed.meta
+    };
 }
 
 export async function compressVideoWebCodecs(file, options = {}) {
@@ -775,6 +1101,12 @@ export async function compressVideoWebCodecs(file, options = {}) {
         targetMB = 19.2,
         maxVideoBitrate,
         maxEdgeOverride = 0,
+        generatePreview = true,
+        previewStartSec,
+        previewDurationSec,
+        previewMaxEdge = 480,
+        previewFps = 18,
+        previewBitrate = 420_000,
         onProgress,
         signal
     } = options;
@@ -792,7 +1124,28 @@ export async function compressVideoWebCodecs(file, options = {}) {
         maxVideoBitrate
     });
 
-    let { buffer, posterBlob } = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
+    let previewPlan = generatePreview
+        ? computePreviewPlan(parsed.meta, {
+            startSec: previewStartSec,
+            durationSec: previewDurationSec,
+            maxLongEdge: previewMaxEdge,
+            maxFps: previewFps,
+            videoBitrate: previewBitrate
+        })
+        : null;
+
+    const mapMainProg = generatePreview
+        ? (p, txt) => {
+            if (typeof onProgress === 'function') onProgress(Math.min(82, Math.round((Number(p) || 0) * 0.82)), txt);
+        }
+        : onProgress;
+
+    const posterAtSec = previewPlan ? previewPlan.startSec : 0;
+    let { buffer, posterBlob } = await runWebCodecsEncodePass(parsed, plan, {
+        onProgress: mapMainProg,
+        signal,
+        posterAtSec
+    });
     let retried = false;
 
     // Auto-Retry Size Guard: strictly guarantee <= 20 MB
@@ -808,19 +1161,54 @@ export async function compressVideoWebCodecs(file, options = {}) {
             maxEdgeOverride: lowerEdge,
             maxVideoBitrate: Math.round((plan.videoBitrate || 4_000_000) * 0.82)
         });
-        const retryRes = await runWebCodecsEncodePass(parsed, plan, { onProgress, signal });
+        const retryRes = await runWebCodecsEncodePass(parsed, plan, {
+            onProgress: mapMainProg,
+            signal,
+            posterAtSec
+        });
         buffer = retryRes.buffer;
         posterBlob = retryRes.posterBlob || posterBlob;
     }
 
+    const stem = (file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+    let previewBlob = null;
+    let previewFile = null;
+    if (generatePreview) {
+        try {
+            if (typeof onProgress === 'function') onProgress(86, 'กำลังสร้างคลิปพรีวิวสั้นสำหรับการ์ดเล็ก...');
+            const artifact = await generatePreviewArtifact(parsed, {
+                startSec: previewStartSec,
+                durationSec: previewDurationSec,
+                maxLongEdge: previewMaxEdge,
+                maxFps: previewFps,
+                videoBitrate: previewBitrate
+            }, {
+                stem,
+                signal,
+                capturePoster: !posterBlob,
+                onProgress: (p, txt) => {
+                    if (typeof onProgress === 'function') onProgress(86 + Math.round(((Number(p) || 0) / 100) * 12), txt);
+                }
+            });
+            previewBlob = artifact.previewBlob;
+            previewFile = artifact.previewFile;
+            previewPlan = artifact.previewPlan;
+            if (!posterBlob && artifact.posterBlob) posterBlob = artifact.posterBlob;
+        } catch (prevErr) {
+            if (prevErr?.name === 'AbortError') throw prevErr;
+        }
+    }
+
     if (typeof onProgress === 'function') onProgress(100, 'เสร็จสิ้น!');
     const blob = new Blob([buffer], { type: 'video/mp4' });
-    const stem = (file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
     const outFile = new File([blob], `${stem}_compressed.mp4`, { type: 'video/mp4' });
 
     return {
         blob,
         posterBlob,
+        previewBlob,
+        previewFile,
+        previewPlan,
         file: outFile,
         originalSize: file.size,
         finalSize: blob.size,

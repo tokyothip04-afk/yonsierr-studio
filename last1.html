@@ -2147,11 +2147,31 @@
             height: 136px;
             flex-shrink: 0;
         }
-        .sf-art img {
+        .sf-art img,
+        .sf-art video {
             width: 100%;
             height: 100%;
             object-fit: cover;
             display: block;
+        }
+        .sf-art .sf-vid-full-hint {
+            position: absolute;
+            left: 50%;
+            bottom: 5px;
+            transform: translateX(-50%);
+            z-index: 2;
+            font-family: 'Comfortaa', 'Mali', sans-serif;
+            font-size: 8.5px;
+            font-weight: 700;
+            color: #fff;
+            background: rgba(18, 28, 42, .72);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            padding: 2px 6px;
+            border-radius: 999px;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
         }
         .sf-art .cap {
             position: absolute;
@@ -2873,10 +2893,12 @@
             display: grid;
             place-items: center;
         }
-        .sf-gal-card img {
+        .sf-gal-card img,
+        .sf-gal-card video {
             width: 100%;
             height: auto;
             display: block;
+            object-fit: cover;
         }
         .sf-gal-star-badge {
             position: absolute;
@@ -2925,6 +2947,28 @@
             border: 0;
             padding: 2px 6px;
             border-radius: 999px;
+        }
+        .sf-gal-card .sf-vid-full-hint {
+            position: absolute;
+            left: 50%;
+            bottom: 8px;
+            transform: translateX(-50%);
+            z-index: 2;
+            font-family: 'Comfortaa', 'Mali', sans-serif;
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #fff;
+            background: rgba(18, 28, 42, .72);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            padding: 3px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+        }
+        .sf-window:not(.preview-only) .sf-gal-card .sf-vid-full-hint {
+            bottom: 28px;
         }
         .sf-q-card {
             background: #fff;
@@ -4651,6 +4695,7 @@
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let finalFile = file;
             let vidPosterBlob = null;
+            let vidPreviewFile = null;
             let wcModRef = null;
             let base64Data = '';
             let uploadName = file.name || 'media.png';
@@ -4659,24 +4704,29 @@
                 if (!cloudMode || !cloudAuthed) {
                     throw new Error('VIDEO_LOCAL_UNSUPPORTED');
                 }
+                const wantPreview = opts.generatePreview !== false;
                 if (opts.compressVideo !== false) {
                     let usedWebCodecs = false;
                     let wcErrMsg = '';
                     if ('VideoEncoder' in window && 'VideoDecoder' in window && /\.(mp4|mov|m4v)$/i.test(file.name || '')) {
                         try {
-                            wcModRef = await import('./video-compressor.js?v=4');
+                            wcModRef = await import('./video-compressor.js?v=5');
                             if (wcModRef && typeof wcModRef.compressVideoWebCodecs === 'function') {
                                 const wcRes = await wcModRef.compressVideoWebCodecs(file, {
                                     preset: opts.preset || 'artwork',
                                     targetMB: opts.targetMB || 19.2,
                                     maxVideoBitrate: opts.maxVideoBitrate,
                                     maxEdgeOverride: opts.maxEdgeOverride || 0,
+                                    generatePreview: wantPreview,
+                                    previewStartSec: opts.previewStartSec,
+                                    previewDurationSec: opts.previewDurationSec,
                                     onProgress: opts.onProgress
                                 });
                                 if (wcRes && wcRes.file) {
                                     const keepOrig = /\.mp4$/i.test(file.name || '') && file.size <= 20 * 1024 * 1024 && wcRes.file.size >= file.size * 0.96;
                                     finalFile = keepOrig ? file : wcRes.file;
                                     vidPosterBlob = wcRes.posterBlob || null;
+                                    vidPreviewFile = wcRes.previewFile || null;
                                     vidMeta = {
                                         compressed: !keepOrig,
                                         originalSize: file.size,
@@ -4712,11 +4762,24 @@
                         throw new Error('บีบอัดไม่สำเร็จ (' + wcErrMsg + ') และไฟล์เดิมเกิน 20 MB');
                     }
                 }
+                if (wantPreview && !vidPreviewFile && 'VideoEncoder' in window && 'VideoDecoder' in window && /\.(mp4|mov|m4v)$/i.test(finalFile.name || '')) {
+                    try {
+                        if (!wcModRef) wcModRef = await import('./video-compressor.js?v=5');
+                        if (wcModRef && typeof wcModRef.createVideoPreviewAndPoster === 'function') {
+                            const pRes = await wcModRef.createVideoPreviewAndPoster(finalFile, {
+                                startSec: opts.previewStartSec,
+                                durationSec: opts.previewDurationSec
+                            });
+                            if (pRes?.previewFile) vidPreviewFile = pRes.previewFile;
+                            if (!vidPosterBlob && pRes?.posterBlob) vidPosterBlob = pRes.posterBlob;
+                        }
+                    } catch (_) {}
+                }
                 if (!vidPosterBlob) {
                     try {
-                        if (!wcModRef) wcModRef = await import('./video-compressor.js?v=4');
+                        if (!wcModRef) wcModRef = await import('./video-compressor.js?v=5');
                         if (wcModRef && typeof wcModRef.captureVideoPosterBlob === 'function') {
-                            vidPosterBlob = await wcModRef.captureVideoPosterBlob(finalFile, 1080, 0.88);
+                            vidPosterBlob = await wcModRef.captureVideoPosterBlob(finalFile, 1080, 0.88, opts.previewStartSec || 0.05);
                         }
                     } catch (_) {}
                 }
@@ -4760,15 +4823,33 @@
                     if (res.ok) {
                         const data = await res.json().catch(() => null);
                         if (data && data.url) {
+                            let previewUrl = '';
+                            if (isVid && vidPreviewFile) {
+                                try {
+                                    const pvDataUrl = await fileToBase64(vidPreviewFile);
+                                    const pvComma = pvDataUrl.indexOf(',');
+                                    const pvRawB64 = pvComma >= 0 ? pvDataUrl.slice(pvComma + 1) : pvDataUrl;
+                                    const pvBlob = new Blob([pvRawB64], { type: 'text/plain; charset=utf-8' });
+                                    const pvRes = await fetch('/api/upload?filename=' + encodeURIComponent(vidPreviewFile.name) + '&encoding=base64', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                                        body: pvBlob
+                                    });
+                                    if (pvRes.ok) {
+                                        const pvData = await pvRes.json().catch(() => null);
+                                        if (pvData?.ok && pvData?.url) previewUrl = pvData.url;
+                                    }
+                                } catch (_) {}
+                            }
                             let posterUrl = '';
                             if (isVid && vidPosterBlob) {
                                 try {
                                     const pB64 = await fileToBase64(vidPosterBlob);
-                                    const pStem = (uploadName.replace(/\.[^.]+$/, '') || 'video');
+                                    const rawStem = (uploadName.replace(/\.[^.]+$/, '') || 'video').replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 22) || 'video';
                                     const pRes = await fetch('/api/upload', {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ filename: `${pStem}-poster.jpg`, contentBase64: pB64 })
+                                        body: JSON.stringify({ filename: `poster-${rawStem}.jpg`, contentBase64: pB64 })
                                     });
                                     if (pRes.ok) {
                                         const pData = await pRes.json().catch(() => null);
@@ -4776,7 +4857,7 @@
                                     }
                                 } catch (_) {}
                             }
-                            return { url: data.url, posterUrl, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
+                            return { url: data.url, posterUrl, previewUrl, preview: isVid ? vidPreviewUrl : base64Data, isAsset: true, ...vidMeta };
                         }
                     } else if (res.status !== 501) {
                         const rawTxt = await res.text().catch(() => '');
@@ -5054,6 +5135,7 @@
             const tab = qs.get('tab');
             const uploaded = qs.get('uploaded');
             const poster = qs.get('poster') || '';
+            const preview = qs.get('preview') || '';
             if (!view && !uploaded) return;
             adminReturnParamsApplied = true;
             if (view === 'gallery' || uploaded) {
@@ -5063,7 +5145,8 @@
                     const inp = $('#galImg');
                     if (inp) inp.value = uploaded;
                     if (typeof currentGalPoster !== 'undefined') currentGalPoster = poster;
-                    if (typeof renderGalFormPreview === 'function') renderGalFormPreview(uploaded, poster || uploaded);
+                    if (typeof currentGalPreview !== 'undefined') currentGalPreview = preview;
+                    if (typeof renderGalFormPreview === 'function') renderGalFormPreview(uploaded, preview || uploaded, poster);
                     if (typeof setGalVidProgress === 'function') {
                         setGalVidProgress(100, '', '✓ อัปโหลดวิดีโอเข้า assets/ แล้ว — กด "บันทึกผลงาน" เพื่อเพิ่มลงแกลอรี่ได้เลยค่ะ');
                     }
@@ -5803,19 +5886,32 @@
             });
         }
 
-        function updateVisibleAutoVideos() {
-            const win = $('#sfWindow');
-            if (!win) return;
-            if ($('#sfLightbox')?.classList.contains('open')) {
-                win.querySelectorAll('video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
+        function applyAutoVideoPlayback(vids, { maxPreview = 4, maxLegacy = 2, blocked = false } = {}) {
+            if (!vids || !vids.length) return;
+            if (blocked) {
+                vids.forEach(v => { try { v.pause(); } catch (_) {} });
                 return;
             }
-            const vids = Array.from(win.querySelectorAll('video.sf-auto-vid'));
-            let playing = 0;
+            let playingPreview = 0;
+            let playingLegacy = 0;
             vids.forEach(v => {
                 const vis = v.dataset.sfVis === '1';
-                if (vis && playing < 2) {
-                    playing++;
+                const isPrev = v.dataset.isPreview === '1';
+                const withinBudget = vis && (isPrev ? playingPreview < maxPreview : playingLegacy < maxLegacy);
+                if (withinBudget) {
+                    if (isPrev) playingPreview++;
+                    else playingLegacy++;
+                    if (!v.getAttribute('src') && v.dataset.src) {
+                        v.src = v.dataset.src;
+                    }
+                    if (!isPrev && !v.dataset.capBound) {
+                        v.dataset.capBound = '1';
+                        v.addEventListener('timeupdate', () => {
+                            if ((v.currentTime || 0) >= 8) {
+                                try { v.currentTime = 0; } catch (_) {}
+                            }
+                        });
+                    }
                     if (v.paused) {
                         const p = v.play();
                         if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -5826,10 +5922,18 @@
             });
         }
 
+        function updateVisibleAutoVideos() {
+            const pane = $('#sfPagePane') || $('#sfWindow');
+            if (!pane) return;
+            const vids = Array.from(pane.querySelectorAll('video.sf-auto-vid'));
+            const blocked = Boolean($('#sfLightbox')?.classList.contains('open'));
+            applyAutoVideoPlayback(vids, { maxPreview: 4, maxLegacy: 2, blocked });
+        }
+
         function syncSfAutoVideos() {
-            const win = $('#sfWindow');
-            if (!win) return;
-            const vids = Array.from(win.querySelectorAll('video.sf-auto-vid'));
+            const pane = $('#sfPagePane') || $('#sfWindow');
+            if (!pane) return;
+            const vids = Array.from(pane.querySelectorAll('video.sf-auto-vid'));
             if (sfVideoIO) sfVideoIO.disconnect();
             if (!vids.length) return;
             if (typeof IntersectionObserver !== 'undefined') {
@@ -5846,7 +5950,7 @@
                     sfVideoIO.observe(v);
                 });
             } else {
-                vids.forEach((v, idx) => { v.dataset.sfVis = idx < 2 ? '1' : '0'; });
+                vids.forEach((v, idx) => { v.dataset.sfVis = idx < 4 ? '1' : '0'; });
                 updateVisibleAutoVideos();
             }
         }
@@ -6291,16 +6395,19 @@
                 const spd = typeof b.speed === 'number' ? b.speed : 26;
                 const chipTxt = (!b.chip || b.chip === 'auto ✦') ? 'ดูเพิ่มเติม ➜' : b.chip;
                 const cards = arts.map(a => {
+                    const realIdx = STATE.gallery.indexOf(a);
                     const hasImg = Boolean(a.img);
                     const isVid = hasImg && isVideoUrl(a.img);
+                    const thumbSrc = isVid ? (a.preview || a.img) : '';
+                    const hasPreview = isVid && Boolean(a.preview);
                     const mediaHtml = !hasImg
                         ? `<span>${esc(a.e)}</span>`
                         : (isVid
-                            ? (a.poster
-                                ? `<img src="${esc(a.poster)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`
-                                : `<video src="${esc(a.img)}#t=0.001" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>`)
+                            ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} muted loop playsinline preload="none"></video><span class="sf-vid-full-hint">▶ กดดูเต็ม</span>`
                             : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`);
-                    return `<div class="sf-art" style="background:${a.g}">${mediaHtml}</div>`;
+                    const clickAttr = (bPreview && realIdx >= 0) ? ` onclick="openSfLb(${realIdx})"` : '';
+                    const cursorCss = (bPreview && realIdx >= 0) ? 'cursor:pointer;' : '';
+                    return `<div class="sf-art" style="background:${a.g};${cursorCss}"${clickAttr}>${mediaHtml}</div>`;
                 }).join('');
                 return `
                     <article class="sf-panel${tintCls(b)}">
@@ -7365,6 +7472,7 @@
 
         let galEditIdx = null; // null = closed, -1 = new, >=0 = edit existing
         let galEdPoster = '';
+        let galEdPreview = '';
 
         function isVideoUrl(url) {
             const s = String(url || '').trim();
@@ -7471,6 +7579,8 @@
                 const hasImg = Boolean(g.img);
                 const isVid = hasImg && isVideoUrl(g.img);
                 const badgeTxt = g.badge || (isVid ? '▶ วิดีโอ' : '');
+                const thumbSrc = isVid ? (g.preview || g.img) : '';
+                const hasPreview = isVid && Boolean(g.preview);
                 return `
                             <div class="sf-gal-card sf-drag-item ${hasImg ? '' : 'is-emoji'}" data-gal-idx="${realIdx}" draggable="${bPreview ? 'false' : 'true'}"
                                 onclick="${bPreview ? `openSfLb(${realIdx})` : `openGalItemEditor(${realIdx})`}" style="background:${g.g};${hasImg ? '' : `height:${mh}px;`}">
@@ -7481,7 +7591,7 @@
                                     </div>` : ''}
                                 ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
                                 ${badgeTxt ? `<span class="play-badge">${esc(badgeTxt)}</span>` : ''}
-                                ${hasImg ? (isVid ? (g.poster ? `<img src="${esc(g.poster)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">` : `<video src="${esc(g.img)}#t=0.001" preload="metadata" muted playsinline onloadedmetadata="layoutGalleryMasonry()" style="width:100%;display:block;object-fit:cover"></video>`) : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
+                                ${hasImg ? (isVid ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" onloadedmetadata="layoutGalleryMasonry()" onloadeddata="layoutGalleryMasonry()"></video><span class="sf-vid-full-hint">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -7495,7 +7605,7 @@
             sfLbRealIdx = realIdx;
             const a = STATE.gallery[realIdx];
             if (!a) return;
-            $('#sfWindow')?.querySelectorAll('video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
+            document.querySelectorAll('#sfWindow video.sf-auto-vid, #galAdminGrid video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
             const art = $('#sfLbArt');
             releaseMediaElements(art);
             art.style.background = a.g;
@@ -7525,10 +7635,14 @@
                 renderBuilder();
             } else {
                 updateVisibleAutoVideos();
+                if (typeof syncAdminGalAutoVideos === 'function') syncAdminGalAutoVideos();
             }
         }
         function stepSfLb(d) {
-            const list = getOrderedGalleryEntries(bMode, bGalFilter).map(x => x.realIdx);
+            let list = getOrderedGalleryEntries(bMode, bGalFilter).map(x => x.realIdx);
+            if (!list.length || !list.includes(sfLbRealIdx)) {
+                list = getOrderedGalleryEntries(null, 'all').map(x => x.realIdx);
+            }
             if (!list.length) return;
             const pos = Math.max(0, list.indexOf(sfLbRealIdx));
             openSfLb(list[(pos + d + list.length) % list.length]);

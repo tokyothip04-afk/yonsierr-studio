@@ -527,6 +527,34 @@
                 <div class="spec-box"><small>ขนาดประมาณ</small><b id="planSizeVal">-</b></div>
             </div>
 
+            <div id="trimBox" style="margin-top:12px;padding:12px;border-radius:14px;background:#f8fcff;border:1px solid #bae6fd">
+                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#0f172a;cursor:pointer">
+                    <input type="checkbox" id="genPreviewChk" checked>
+                    <span>✨ สร้างคลิปพรีวิวสั้น + ภาพปกอัตโนมัติ (เล่นขยับตั้งแต่การ์ดเล็ก)</span>
+                </label>
+                <div id="trimControlsBody" style="margin-top:8px">
+                    <video id="trimPreviewVideo" class="preview-video" muted playsinline style="max-height:220px;margin:8px 0"></video>
+                    <div class="slider-row" style="margin-top:8px">
+                        <div class="slider-head">
+                            <span>เริ่มช่วงพรีวิวที่</span>
+                            <b id="trimStartVal">0.0s</b>
+                        </div>
+                        <input type="range" class="slider" id="trimStartSlider" min="0" max="0" step="0.1" value="0">
+                    </div>
+                    <div class="slider-row" style="margin-top:8px">
+                        <div class="slider-head">
+                            <span>ความยาวพรีวิวการ์ดเล็ก (5–10 วิ)</span>
+                            <b id="trimDurVal">5.0s</b>
+                        </div>
+                        <input type="range" class="slider" id="trimDurSlider" min="2" max="10" step="0.5" value="5">
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px">
+                        <span id="trimSummaryLbl" style="font-size:11.5px;color:#0369a1;font-weight:600;flex:1;min-width:180px">กำลังเตรียมช่วงพรีวิว...</span>
+                        <button type="button" class="btn btn-sky" id="trimPlayBtn" style="flex:0 0 auto;margin-top:0;padding:7px 12px;font-size:12px">▶ ทดลองเล่นช่วงนี้</button>
+                    </div>
+                </div>
+            </div>
+
             <button type="button" class="btn btn-primary" id="startBtn">⚡ เริ่มบีบอัดวิดีโอให้ไม่เกิน 20 MB</button>
         </section>
 
@@ -553,6 +581,7 @@
             </div>
 
             <video class="preview-video" id="resultVideo" controls playsinline></video>
+            <div id="previewResultInfo" style="display:none;font-size:11.5px;font-weight:600;color:#0369a1;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:7px 10px;margin-bottom:10px"></div>
 
             <div class="action-row">
                 <a class="btn btn-primary" id="downloadBtn" download style="margin-top:0">⬇ ดาวน์โหลด MP4</a>
@@ -569,8 +598,11 @@
             fmtFileSize,
             inspectVideoFile,
             computeCompressionPlan,
+            computeDefaultPreviewRange,
+            clampPreviewRange,
+            computePreviewPlan,
             compressVideoWebCodecs
-        } from './video-compressor.js?v=4';
+        } from './video-compressor.js?v=5';
 
         const $ = s => document.querySelector(s);
         const urlParams = new URLSearchParams(location.search);
@@ -585,6 +617,10 @@
         let currentTargetMB = 19.2;
         let currentResult = null;
         let resultObjectUrl = '';
+        let trimObjectUrl = '';
+        let trimLoopPlaying = false;
+        let currentTrimStart = 0;
+        let currentTrimDur = 5;
         let abortCtrl = null;
         let adminAuthenticated = false;
 
@@ -599,6 +635,20 @@
             box.classList.add('show');
         }
 
+        function revokeTrimUrl() {
+            trimLoopPlaying = false;
+            const tv = $('#trimPreviewVideo');
+            if (tv) {
+                try { tv.pause(); } catch (_) {}
+                tv.removeAttribute('src');
+                try { tv.load(); } catch (_) {}
+            }
+            if (trimObjectUrl) {
+                URL.revokeObjectURL(trimObjectUrl);
+                trimObjectUrl = '';
+            }
+        }
+
         function revokeResultUrl() {
             if (resultObjectUrl) {
                 URL.revokeObjectURL(resultObjectUrl);
@@ -608,7 +658,10 @@
             if (vid) vid.removeAttribute('src');
         }
 
-        window.addEventListener('beforeunload', revokeResultUrl);
+        window.addEventListener('beforeunload', () => {
+            revokeResultUrl();
+            revokeTrimUrl();
+        });
 
         // Check WebCodecs & Admin login status
         if (!isWebCodecsSupported()) {
@@ -625,6 +678,53 @@
                 }
             })
             .catch(() => {});
+
+        function stopTrimLoopPlayback() {
+            trimLoopPlaying = false;
+            const tv = $('#trimPreviewVideo');
+            if (tv) {
+                try { tv.pause(); } catch (_) {}
+            }
+            const btn = $('#trimPlayBtn');
+            if (btn) btn.textContent = '▶ ทดลองเล่นช่วงนี้';
+        }
+
+        function refreshTrimSummary(seekVideo = false) {
+            if (!currentMeta) return;
+            const dur = Math.max(0.5, Number(currentMeta.duration) || 1);
+            const startSl = $('#trimStartSlider');
+            const durSl = $('#trimDurSlider');
+            const r = clampPreviewRange(dur, currentTrimStart, currentTrimDur);
+            currentTrimStart = r.startSec;
+            currentTrimDur = r.durationSec;
+            if (durSl) {
+                const minD = dur <= 5 ? Number(Math.min(2, dur).toFixed(1)) : 5;
+                const maxD = Number(Math.min(10, dur).toFixed(1));
+                durSl.min = String(minD);
+                durSl.max = String(Math.max(minD, maxD));
+                durSl.value = String(currentTrimDur);
+                durSl.disabled = maxD <= minD;
+            }
+            if (startSl) {
+                const maxStart = Number(Math.max(0, dur - currentTrimDur).toFixed(2));
+                startSl.min = '0';
+                startSl.max = String(maxStart);
+                startSl.value = String(currentTrimStart);
+                startSl.disabled = maxStart < 0.1;
+            }
+            if ($('#trimStartVal')) $('#trimStartVal').textContent = `${r.startSec.toFixed(1)}s`;
+            if ($('#trimDurVal')) $('#trimDurVal').textContent = `${r.durationSec.toFixed(1)}s`;
+            const pPlan = computePreviewPlan(currentMeta, { startSec: r.startSec, durationSec: r.durationSec });
+            if ($('#trimSummaryLbl')) {
+                $('#trimSummaryLbl').textContent = `ช่วง ${r.startSec.toFixed(1)}s – ${r.endSec.toFixed(1)}s (${r.durationSec.toFixed(1)} วิ) · พรีวิว ~${fmtFileSize(pPlan.estimatedBytes)} · จับภาพปกจากวินาทีที่ ${r.startSec.toFixed(1)}`;
+            }
+            if (seekVideo) {
+                const tv = $('#trimPreviewVideo');
+                if (tv && tv.readyState >= 1) {
+                    try { tv.currentTime = r.startSec; } catch (_) {}
+                }
+            }
+        }
 
         function refreshPlanPreview() {
             if (!currentMeta) return;
@@ -646,11 +746,17 @@
             if (!file) return;
             showError('');
             revokeResultUrl();
+            revokeTrimUrl();
             currentResult = null;
             $('#resultCard').style.display = 'none';
+            $('#previewResultInfo').style.display = 'none';
             $('#uploadResultBox').classList.remove('show');
 
             currentFile = file;
+            trimObjectUrl = URL.createObjectURL(file);
+            const tv = $('#trimPreviewVideo');
+            if (tv) tv.src = trimObjectUrl;
+
             $('#configCard').style.display = 'block';
             $('#fileNameLbl').textContent = file.name;
             $('#origSizeVal').textContent = fmtFileSize(file.size);
@@ -672,6 +778,12 @@
                     ? `${meta.videoCodec}${meta.hasAudio ? ' + ' + meta.audioCodec : ''}`
                     : 'ไม่ใช่ MP4/MOV';
 
+                const defRange = computeDefaultPreviewRange(meta.duration);
+                currentTrimStart = defRange.startSec;
+                currentTrimDur = defRange.durationSec;
+                stopTrimLoopPlayback();
+                refreshTrimSummary(true);
+
                 if (!meta.isMp4Container) {
                     const cb = $('#compatBanner');
                     cb.innerHTML = 'ℹ️ ไฟล์นี้ไม่ใช่คอนเทนเนอร์ MP4/MOV (`' + (file.name || 'video') + '`) — ระบบ WebCodecs รองรับไฟล์ <strong>.mp4</strong> และ <strong>.mov</strong> เป็นหลักครับ';
@@ -689,6 +801,45 @@
                 $('#startBtn').disabled = true;
             }
         }
+
+        // Trim preview events
+        $('#genPreviewChk')?.addEventListener('change', e => {
+            const on = Boolean(e.target.checked);
+            if ($('#trimControlsBody')) $('#trimControlsBody').style.display = on ? 'block' : 'none';
+            if (!on) stopTrimLoopPlayback();
+        });
+        $('#trimStartSlider')?.addEventListener('input', e => {
+            stopTrimLoopPlayback();
+            currentTrimStart = Number(e.target.value) || 0;
+            refreshTrimSummary(true);
+        });
+        $('#trimDurSlider')?.addEventListener('input', e => {
+            stopTrimLoopPlayback();
+            currentTrimDur = Number(e.target.value) || 5;
+            refreshTrimSummary(true);
+        });
+        $('#trimPreviewVideo')?.addEventListener('timeupdate', () => {
+            if (!trimLoopPlaying || !currentMeta) return;
+            const tv = $('#trimPreviewVideo');
+            const r = clampPreviewRange(currentMeta.duration, currentTrimStart, currentTrimDur);
+            if (tv && tv.currentTime >= r.endSec - 0.04) {
+                tv.currentTime = r.startSec;
+            }
+        });
+        $('#trimPlayBtn')?.addEventListener('click', () => {
+            const tv = $('#trimPreviewVideo');
+            if (!tv || !currentMeta) return;
+            if (trimLoopPlaying) {
+                stopTrimLoopPlayback();
+                return;
+            }
+            const r = clampPreviewRange(currentMeta.duration, currentTrimStart, currentTrimDur);
+            trimLoopPlaying = true;
+            $('#trimPlayBtn').textContent = '⏸ หยุดทดลอง';
+            try { tv.currentTime = r.startSec; } catch (_) {}
+            const p = tv.play();
+            if (p && typeof p.catch === 'function') p.catch(() => stopTrimLoopPlayback());
+        });
 
         // Dropzone events
         const dropzone = $('#dropzone');
@@ -733,8 +884,10 @@
                 return showError('เบราว์เซอร์นี้ไม่รองรับ WebCodecs API');
             }
             showError('');
+            stopTrimLoopPlayback();
             revokeResultUrl();
             $('#resultCard').style.display = 'none';
+            $('#previewResultInfo').style.display = 'none';
             $('#progressCard').style.display = 'block';
             $('#startBtn').disabled = true;
             $('#progFill').style.width = '0%';
@@ -743,12 +896,17 @@
 
             abortCtrl = new AbortController();
             const startedAt = performance.now();
+            const wantPreview = $('#genPreviewChk') ? $('#genPreviewChk').checked : true;
+            const trimRange = clampPreviewRange(currentMeta.duration, currentTrimStart, currentTrimDur);
 
             try {
                 const res = await compressVideoWebCodecs(currentFile, {
                     preset: currentPreset,
                     targetMB: currentTargetMB,
                     maxVideoBitrate: currentPreset === 'artwork' ? 4_000_000 : 0,
+                    generatePreview: wantPreview,
+                    previewStartSec: trimRange.startSec,
+                    previewDurationSec: trimRange.durationSec,
                     signal: abortCtrl.signal,
                     onProgress: (pct, stageText) => {
                         const p = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -779,6 +937,20 @@
                 resultObjectUrl = URL.createObjectURL(res.blob);
                 const videoEl = $('#resultVideo');
                 videoEl.src = resultObjectUrl;
+
+                const infoEl = $('#previewResultInfo');
+                if (infoEl && (res.previewBlob || res.posterBlob)) {
+                    const parts = [];
+                    if (res.previewBlob) {
+                        const durTxt = res.previewPlan ? `${res.previewPlan.durationSec.toFixed(1)} วิ` : '';
+                        parts.push(`พรีวิวการ์ดเล็ก ${fmtFileSize(res.previewBlob.size)}${durTxt ? ` (${durTxt})` : ''}`);
+                    }
+                    if (res.posterBlob) {
+                        parts.push(`ภาพปก ${fmtFileSize(res.posterBlob.size)}`);
+                    }
+                    infoEl.textContent = `✨ สร้างอัตโนมัติ: ${parts.join(' + ')}`;
+                    infoEl.style.display = 'block';
+                }
 
                 const dlBtn = $('#downloadBtn');
                 dlBtn.href = resultObjectUrl;
@@ -821,7 +993,7 @@
             return new Blob([rawB64], { type: 'text/plain; charset=utf-8' });
         }
 
-        // Direct upload to GitHub assets/ when logged in as admin
+        // Direct upload to GitHub assets/ when logged in as admin (strictly sequential)
         $('#uploadAssetBtn').addEventListener('click', async () => {
             if (!currentResult || !adminAuthenticated) return;
             const btn = $('#uploadAssetBtn');
@@ -830,7 +1002,7 @@
             box.classList.remove('show');
             box.innerHTML = '';
             btn.disabled = true;
-            btn.textContent = 'กำลังอัปโหลด...';
+            btn.textContent = 'กำลังอัปโหลดวิดีโอเต็ม...';
             try {
                 const b64Blob = await fileToRawBase64Blob(currentResult.file);
                 const res = await fetch('/api/upload?filename=' + encodeURIComponent(currentResult.file.name) + '&encoding=base64', {
@@ -844,9 +1016,30 @@
                 if (!res.ok || !data?.ok || !data?.url) {
                     throw new Error(data?.error || (`HTTP ${res.status}${rawText ? ': ' + rawText.slice(0, 120) : ''}`));
                 }
+
+                const stem = (currentResult.file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
+                const safeStem = stem.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 22) || 'video';
+
+                let previewUrl = '';
+                if (currentResult.previewFile) {
+                    btn.textContent = 'กำลังอัปโหลดคลิปพรีวิวสั้น...';
+                    try {
+                        const prevBlob = await fileToRawBase64Blob(currentResult.previewFile);
+                        const prevRes = await fetch('/api/upload?filename=' + encodeURIComponent(currentResult.previewFile.name) + '&encoding=base64', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                            body: prevBlob
+                        });
+                        if (prevRes.ok) {
+                            const prevData = await prevRes.json().catch(() => null);
+                            if (prevData?.ok && prevData?.url) previewUrl = prevData.url;
+                        }
+                    } catch (_) {}
+                }
+
                 let posterUrl = '';
                 if (currentResult.posterBlob) {
-                    btn.textContent = 'กำลังสร้างภาพปก...';
+                    btn.textContent = 'กำลังอัปโหลดภาพปก...';
                     try {
                         const posterB64 = await new Promise((resolve, reject) => {
                             const r = new FileReader();
@@ -854,11 +1047,10 @@
                             r.onload = () => resolve(String(r.result || ''));
                             r.readAsDataURL(currentResult.posterBlob);
                         });
-                        const stem = (currentResult.file.name || 'video').replace(/\.[^.]+$/, '') || 'video';
                         const pRes = await fetch('/api/upload', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ filename: `${stem}-poster.jpg`, contentBase64: posterB64 })
+                            body: JSON.stringify({ filename: `poster-${safeStem}.jpg`, contentBase64: posterB64 })
                         });
                         if (pRes.ok) {
                             const pData = await pRes.json().catch(() => null);
@@ -866,9 +1058,10 @@
                         }
                     } catch (_) {}
                 }
+
                 box.innerHTML = '<div style="font-weight:700;color:#065f46">✓ อัปโหลดเข้า assets/ แล้ว! กำลังพากลับหน้าเพิ่มผลงาน Gallery...</div>';
                 box.classList.add('show');
-                const nextUrl = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}&uploaded=${encodeURIComponent(data.url)}${posterUrl ? '&poster=' + encodeURIComponent(posterUrl) : ''}`;
+                const nextUrl = `./admin.html?view=gallery&tab=${encodeURIComponent(returnTab)}&uploaded=${encodeURIComponent(data.url)}${posterUrl ? '&poster=' + encodeURIComponent(posterUrl) : ''}${previewUrl ? '&preview=' + encodeURIComponent(previewUrl) : ''}`;
                 setTimeout(() => {
                     window.location.href = nextUrl;
                 }, 450);
