@@ -4513,6 +4513,7 @@
         }
 
         .sf-lb-art {
+            position: relative;
             min-height: 180px;
             max-height: 68vh;
             border-radius: var(--sf-radius);
@@ -4522,12 +4523,57 @@
             overflow: hidden;
         }
 
-        .sf-lb-art img {
+        .sf-lb-art img,
+        .sf-lb-art video {
             width: 100%;
             height: auto;
-            max-height: 68vh;
+            max-height: 66vh;
             object-fit: contain;
             display: block;
+            border-radius: var(--sf-radius);
+        }
+
+        .sf-lb-art video {
+            background: #0f172a;
+        }
+
+        .sf-lb-art .sf-lb-vid-status {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 4;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, .8);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+        }
+
+        .sf-lb-art .sf-lb-unmute-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 5;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, .45);
+            background: rgba(15, 23, 42, .82);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
         }
 
         .sf-lb-close {
@@ -14828,15 +14874,80 @@
             const art = $('#sfLbArt');
             releaseMediaElements(art);
             art.style.background = a.g;
+            const isVid = Boolean(a.img && isVideoUrl(a.img));
             art.innerHTML = a.img
-                ? (isVideoUrl(a.img)
-                    ? `<video src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls autoplay loop playsinline preload="auto" style="width:100%;max-height:68vh;border-radius:var(--sf-radius)"></video>`
+                ? (isVid
+                    ? `<video id="sfLbVideo" src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls playsinline loop preload="auto"></video><div class="sf-lb-vid-status" id="sfLbVidStatus">กำลังโหลดวิดีโอ...</div><button type="button" class="sf-lb-unmute-btn" id="sfLbUnmuteBtn" style="display:none">🔇 แตะเปิดเสียง</button>`
                     : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`)
                 : `<span>${esc(a.e)}</span>`;
             const lbTitle = $('#sfLbTitle');
             if (lbTitle) { lbTitle.textContent = ''; lbTitle.style.display = 'none'; }
             $('#sfLbDesc').textContent = a.d ? `${a.d} · #${normGalCat(a)}` : `#${normGalCat(a)}`;
             $('#sfLightbox').classList.add('open');
+            if (isVid) {
+                const vid = $('#sfLbVideo');
+                const statusEl = $('#sfLbVidStatus');
+                const unmuteBtn = $('#sfLbUnmuteBtn');
+                if (vid) {
+                    const showStatus = (txt, clickFn = null) => {
+                        if (!statusEl) return;
+                        statusEl.textContent = txt;
+                        statusEl.style.display = 'inline-flex';
+                        statusEl.style.pointerEvents = clickFn ? 'auto' : 'none';
+                        statusEl.style.cursor = clickFn ? 'pointer' : 'default';
+                        statusEl.onclick = clickFn ? (ev => { ev.stopPropagation(); clickFn(); }) : null;
+                    };
+                    const hideStatus = () => {
+                        if (!statusEl) return;
+                        statusEl.style.display = 'none';
+                        statusEl.style.pointerEvents = 'none';
+                        statusEl.onclick = null;
+                    };
+                    const startPlay = () => {
+                        const p = vid.play();
+                        if (p && typeof p.catch === 'function') {
+                            p.catch(() => {
+                                vid.muted = true;
+                                if (unmuteBtn) unmuteBtn.style.display = 'inline-flex';
+                                const p2 = vid.play();
+                                if (p2 && typeof p2.catch === 'function') {
+                                    p2.catch(() => {
+                                        showStatus('▶ แตะเพื่อเล่นวิดีโอ', () => {
+                                            hideStatus();
+                                            vid.muted = false;
+                                            vid.play().catch(() => { vid.muted = true; vid.play().catch(() => {}); });
+                                        });
+                                    });
+                                }
+                            });
+                        }
+                    };
+                    vid.addEventListener('playing', hideStatus);
+                    vid.addEventListener('timeupdate', () => { if ((vid.currentTime || 0) > 0.05 && !vid.paused) hideStatus(); });
+                    vid.addEventListener('waiting', () => { if (!vid.paused) showStatus('กำลังโหลดวิดีโอ...'); });
+                    vid.addEventListener('stalled', () => { if (!vid.paused && vid.readyState < 3) showStatus('กำลังโหลดวิดีโอ...'); });
+                    vid.addEventListener('pause', () => { if (statusEl && statusEl.textContent === 'กำลังโหลดวิดีโอ...') hideStatus(); });
+                    vid.addEventListener('error', () => {
+                        showStatus('🔄 โหลดวิดีโอไม่สำเร็จ · แตะลองใหม่', () => {
+                            showStatus('กำลังโหลดวิดีโอ...');
+                            vid.src = a.img;
+                            vid.load();
+                            startPlay();
+                        });
+                    });
+                    if (unmuteBtn) {
+                        unmuteBtn.addEventListener('click', ev => {
+                            ev.stopPropagation();
+                            vid.muted = false;
+                            vid.volume = 1;
+                            unmuteBtn.style.display = 'none';
+                            const p = vid.play();
+                            if (p && typeof p.catch === 'function') p.catch(() => {});
+                        });
+                    }
+                    startPlay();
+                }
+            }
         }
         function goToServiceRatesFromLb(svcId) {
             closeSfLb();
