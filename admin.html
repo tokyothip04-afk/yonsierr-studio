@@ -8114,6 +8114,83 @@
             display: block;
             margin: 10px 0;
         }
+
+        .img-crop-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 12100;
+            background: rgba(15, 23, 42, .68);
+            backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+
+        .img-crop-backdrop.open {
+            display: flex;
+        }
+
+        .img-crop-card {
+            width: min(440px, 100%);
+            max-height: 92vh;
+            overflow-y: auto;
+            background: #fff;
+            border-radius: 18px;
+            padding: 16px;
+            box-shadow: 0 20px 44px rgba(15, 23, 42, .32);
+            border: 1px solid #e2e8f0;
+        }
+
+        .img-crop-stage {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-height: 320px;
+            background: #0f172a;
+            border-radius: 14px;
+            overflow: hidden;
+            margin: 10px 0;
+            touch-action: none;
+            cursor: grab;
+            user-select: none;
+            display: grid;
+            place-items: center;
+        }
+
+        .img-crop-stage:active {
+            cursor: grabbing;
+        }
+
+        .img-crop-stage canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .img-crop-ratios {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        .img-crop-ratio-btn {
+            border: 1px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .img-crop-ratio-btn.on {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+            color: #0369a1;
+        }
     </style>
 </head>
 
@@ -8832,6 +8909,39 @@
         </div>
     </div>
 
+    <div class="img-crop-backdrop" id="imgCropModal">
+        <div class="img-crop-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <strong id="imgCropTitle" style="font-size:14px;color:#0f172a">✂️ ครอปรูปภาพ</strong>
+                <button type="button" class="btn btn-soft btn-xs" id="imgCropCloseX">✕</button>
+            </div>
+            <p style="font-size:11.5px;color:#64748b;margin:4px 0 0">ลากเพื่อจัดตำแหน่งภาพ และเลื่อนแถบซูมเพื่อปรับขนาด</p>
+            <div class="img-crop-stage" id="imgCropStage">
+                <canvas id="imgCropCanvas" width="340" height="340"></canvas>
+            </div>
+            <div class="img-crop-ratios" id="imgCropRatios">
+                <button type="button" class="img-crop-ratio-btn on" data-ratio="1:1">1:1 จัตุรัส</button>
+                <button type="button" class="img-crop-ratio-btn" data-ratio="2:1">2:1 แบนเนอร์</button>
+                <button type="button" class="img-crop-ratio-btn" data-ratio="4:3">4:3</button>
+                <button type="button" class="img-crop-ratio-btn" data-ratio="16:9">16:9</button>
+                <button type="button" class="img-crop-ratio-btn" data-ratio="free">ต้นฉบับ</button>
+            </div>
+            <div style="margin-bottom:10px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#334155;margin-bottom:3px">
+                    <span>ซูมภาพ</span>
+                    <span id="imgCropZoomVal">1.00x</span>
+                </div>
+                <input type="range" id="imgCropZoom" min="1" max="3" step="0.02" value="1" style="width:100%">
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+                <button type="button" class="btn btn-soft btn-sm" id="imgCropResetBtn">↺ รีเซ็ต</button>
+                <button type="button" class="btn btn-sky btn-sm" id="imgCropSkipBtn" style="margin-right:auto">ใช้รูปเต็มไม่ครอป</button>
+                <button type="button" class="btn btn-soft btn-sm" id="imgCropCancelBtn">ยกเลิก</button>
+                <button type="button" class="btn btn-lime btn-sm" id="imgCropConfirmBtn">✂️ ครอป &amp; ใช้งาน</button>
+            </div>
+        </div>
+    </div>
+
     <!-- FULL-SCREEN STOREFRONT SIMULATOR OVERLAY -->
     <div class="sim-overlay sim-theme-lemon" id="simOverlay">
         <div class="sim-edit-bar">
@@ -9481,10 +9591,260 @@
                 reader.readAsDataURL(file);
             });
         }
+        async function openImageCropModal(file, opts = {}) {
+            if (!file || !/^image\//i.test(file.type || '') || /image\/gif/i.test(file.type || '')) {
+                return file;
+            }
+            const modal = $('#imgCropModal');
+            const canvas = $('#imgCropCanvas');
+            const stage = $('#imgCropStage');
+            const zoomSl = $('#imgCropZoom');
+            const zoomLbl = $('#imgCropZoomVal');
+            const ratiosWrap = $('#imgCropRatios');
+            const titleEl = $('#imgCropTitle');
+            const resetBtn = $('#imgCropResetBtn');
+            const skipBtn = $('#imgCropSkipBtn');
+            const cancelBtn = $('#imgCropCancelBtn');
+            const closeX = $('#imgCropCloseX');
+            const confirmBtn = $('#imgCropConfirmBtn');
+            if (!modal || !canvas || !stage || !zoomSl || !confirmBtn) return file;
+
+            const STAGE = 360;
+            const PAD = 18;
+            canvas.width = STAGE;
+            canvas.height = STAGE;
+            const ctx = canvas.getContext('2d');
+            if (titleEl) titleEl.textContent = opts.title || '✂️ ครอปรูปภาพ';
+
+            const objUrl = URL.createObjectURL(file);
+            const img = await new Promise((resolve, reject) => {
+                const im = new Image();
+                im.onload = () => resolve(im);
+                im.onerror = () => reject(new Error('IMAGE_LOAD_FAILED'));
+                im.src = objUrl;
+            }).catch(() => null);
+            if (!img || !img.naturalWidth || !img.naturalHeight) {
+                URL.revokeObjectURL(objUrl);
+                return file;
+            }
+
+            const ratioMap = { '1:1': 1, '2:1': 2, '4:3': 4 / 3, '16:9': 16 / 9 };
+            let curAspect = opts.aspect || '1:1';
+            if (!ratioMap[curAspect] && curAspect !== 'free') curAspect = '1:1';
+            let zoom = 1;
+            let panX = 0;
+            let panY = 0;
+
+            const getBox = () => {
+                const ratio = curAspect === 'free'
+                    ? (img.naturalWidth / img.naturalHeight)
+                    : (ratioMap[curAspect] || 1);
+                const avail = STAGE - PAD * 2;
+                let bw, bh;
+                if (ratio >= 1) {
+                    bw = avail;
+                    bh = Math.max(40, Math.round(avail / ratio));
+                } else {
+                    bh = avail;
+                    bw = Math.max(40, Math.round(avail * ratio));
+                }
+                const bx = (STAGE - bw) / 2;
+                const by = (STAGE - bh) / 2;
+                return { bx, by, bw, bh, ratio };
+            };
+
+            const draw = () => {
+                const { bx, by, bw, bh } = getBox();
+                const minScale = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+                const dw = img.naturalWidth * minScale * zoom;
+                const dh = img.naturalHeight * minScale * zoom;
+                const maxPx = Math.max(0, (dw - bw) / 2);
+                const maxPy = Math.max(0, (dh - bh) / 2);
+                panX = Math.max(-maxPx, Math.min(maxPx, panX));
+                panY = Math.max(-maxPy, Math.min(maxPy, panY));
+
+                ctx.clearRect(0, 0, STAGE, STAGE);
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, STAGE, STAGE);
+
+                const imgLeft = STAGE / 2 + panX - dw / 2;
+                const imgTop = STAGE / 2 + panY - dh / 2;
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, imgLeft, imgTop, dw, dh);
+
+                // Darken outside crop region
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(0, 0, STAGE, STAGE);
+                if (opts.circle && curAspect === '1:1') {
+                    ctx.arc(STAGE / 2, STAGE / 2, bw / 2, 0, Math.PI * 2);
+                } else {
+                    ctx.rect(bx, by, bw, bh);
+                }
+                ctx.fillStyle = 'rgba(15, 23, 42, .58)';
+                ctx.fill('evenodd');
+                ctx.restore();
+
+                // Frame outline & thirds guide
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, .92)';
+                ctx.lineWidth = 2;
+                if (opts.circle && curAspect === '1:1') {
+                    ctx.beginPath();
+                    ctx.arc(STAGE / 2, STAGE / 2, bw / 2, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeRect(bx, by, bw, bh);
+                    ctx.strokeStyle = 'rgba(255, 255, 255, .28)';
+                    ctx.lineWidth = 1;
+                    for (let k = 1; k <= 2; k++) {
+                        ctx.beginPath();
+                        ctx.moveTo(bx + (bw * k) / 3, by);
+                        ctx.lineTo(bx + (bw * k) / 3, by + bh);
+                        ctx.moveTo(bx, by + (bh * k) / 3);
+                        ctx.lineTo(bx + bw, by + (bh * k) / 3);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+                if (zoomLbl) zoomLbl.textContent = `${zoom.toFixed(2)}x`;
+            };
+
+            const syncRatioButtons = () => {
+                ratiosWrap?.querySelectorAll('.img-crop-ratio-btn').forEach(b => {
+                    b.classList.toggle('on', b.dataset.ratio === curAspect);
+                });
+            };
+
+            zoomSl.value = '1';
+            syncRatioButtons();
+            draw();
+            modal.classList.add('open');
+
+            return await new Promise(resolve => {
+                let settled = false;
+                let dragging = false;
+                let lastX = 0;
+                let lastY = 0;
+
+                const cleanup = result => {
+                    if (settled) return;
+                    settled = true;
+                    zoomSl.removeEventListener('input', onZoom);
+                    ratiosWrap?.removeEventListener('click', onRatioClick);
+                    resetBtn?.removeEventListener('click', onReset);
+                    skipBtn?.removeEventListener('click', onSkip);
+                    cancelBtn?.removeEventListener('click', onCancel);
+                    closeX?.removeEventListener('click', onCancel);
+                    confirmBtn.removeEventListener('click', onConfirm);
+                    modal.removeEventListener('click', onBackdrop);
+                    stage.removeEventListener('mousedown', onMouseDown);
+                    window.removeEventListener('mousemove', onMouseMove);
+                    window.removeEventListener('mouseup', onDragEnd);
+                    stage.removeEventListener('touchstart', onTouchStart);
+                    stage.removeEventListener('touchmove', onTouchMove);
+                    stage.removeEventListener('touchend', onDragEnd);
+                    modal.classList.remove('open');
+                    URL.revokeObjectURL(objUrl);
+                    resolve(result);
+                };
+
+                const moveByClientDelta = (cx, cy) => {
+                    const rect = canvas.getBoundingClientRect();
+                    const scale = rect.width ? (STAGE / rect.width) : 1;
+                    panX += (cx - lastX) * scale;
+                    panY += (cy - lastY) * scale;
+                    lastX = cx;
+                    lastY = cy;
+                    draw();
+                };
+
+                const onMouseDown = e => { if (e.button === 0) { dragging = true; lastX = e.clientX; lastY = e.clientY; } };
+                const onMouseMove = e => { if (dragging) moveByClientDelta(e.clientX, e.clientY); };
+                const onTouchStart = e => {
+                    if (e.touches.length === 1) { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+                };
+                const onTouchMove = e => {
+                    if (dragging && e.touches.length === 1) {
+                        e.preventDefault();
+                        moveByClientDelta(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                };
+                const onDragEnd = () => { dragging = false; };
+                const onZoom = e => { zoom = Math.max(1, Math.min(3, Number(e.target.value) || 1)); draw(); };
+                const onRatioClick = e => {
+                    const btn = e.target.closest('.img-crop-ratio-btn');
+                    if (!btn) return;
+                    curAspect = btn.dataset.ratio || '1:1';
+                    zoom = 1; panX = 0; panY = 0;
+                    zoomSl.value = '1';
+                    syncRatioButtons();
+                    draw();
+                };
+                const onReset = () => { zoom = 1; panX = 0; panY = 0; zoomSl.value = '1'; draw(); };
+                const onSkip = () => cleanup(file);
+                const onCancel = () => cleanup(null);
+                const onBackdrop = e => { if (e.target === modal) cleanup(null); };
+                const onConfirm = () => {
+                    const { bx, by, bw, bh } = getBox();
+                    const minScale = Math.max(bw / img.naturalWidth, bh / img.naturalHeight);
+                    const dw = img.naturalWidth * minScale * zoom;
+                    const dh = img.naturalHeight * minScale * zoom;
+                    const imgLeft = STAGE / 2 + panX - dw / 2;
+                    const imgTop = STAGE / 2 + panY - dh / 2;
+                    const sx = Math.max(0, ((bx - imgLeft) / dw) * img.naturalWidth);
+                    const sy = Math.max(0, ((by - imgTop) / dh) * img.naturalHeight);
+                    const sw = Math.max(2, Math.min(img.naturalWidth - sx, (bw / dw) * img.naturalWidth));
+                    const sh = Math.max(2, Math.min(img.naturalHeight - sy, (bh / dh) * img.naturalHeight));
+
+                    const maxOut = Number(opts.maxOut) || 1200;
+                    const outScale = Math.max(sw, sh) > maxOut ? (maxOut / Math.max(sw, sh)) : 1;
+                    const ow = Math.max(2, Math.round(sw * outScale));
+                    const oh = Math.max(2, Math.round(sh * outScale));
+                    const outCanvas = document.createElement('canvas');
+                    outCanvas.width = ow;
+                    outCanvas.height = oh;
+                    const octx = outCanvas.getContext('2d');
+                    octx.imageSmoothingEnabled = true;
+                    octx.imageSmoothingQuality = 'high';
+                    const keepPng = Boolean(opts.keepAlpha && /image\/(png|webp)/i.test(file.type || ''));
+                    if (!keepPng) {
+                        octx.fillStyle = '#ffffff';
+                        octx.fillRect(0, 0, ow, oh);
+                    }
+                    octx.drawImage(img, sx, sy, sw, sh, 0, 0, ow, oh);
+                    const outMime = keepPng ? 'image/png' : 'image/jpeg';
+                    const ext = keepPng ? '.png' : '.jpg';
+                    const stem = (file.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+                    outCanvas.toBlob(blob => {
+                        if (!blob) return cleanup(file);
+                        cleanup(new File([blob], `${stem}${ext}`, { type: outMime }));
+                    }, outMime, 0.92);
+                };
+
+                zoomSl.addEventListener('input', onZoom);
+                ratiosWrap?.addEventListener('click', onRatioClick);
+                resetBtn?.addEventListener('click', onReset);
+                skipBtn?.addEventListener('click', onSkip);
+                cancelBtn?.addEventListener('click', onCancel);
+                closeX?.addEventListener('click', onCancel);
+                confirmBtn.addEventListener('click', onConfirm);
+                modal.addEventListener('click', onBackdrop);
+                stage.addEventListener('mousedown', onMouseDown);
+                window.addEventListener('mousemove', onMouseMove);
+                window.addEventListener('mouseup', onDragEnd);
+                stage.addEventListener('touchstart', onTouchStart, { passive: true });
+                stage.addEventListener('touchmove', onTouchMove, { passive: false });
+                stage.addEventListener('touchend', onDragEnd);
+            });
+        }
         async function uploadServiceCover(idx, input) {
-            const file = input?.files?.[0];
-            if (!file) return;
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
             try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', title: '✂️ ครอปรูปปกประเภทงาน' });
+                if (!file) return;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 800, 0.82);
                 updateServiceField(idx, { coverImg: url });
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปปกเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
@@ -9936,6 +10296,47 @@
             }
         }
 
+        const localAssetPreviewCache = new Map();
+        function normalizeAssetPath(url) {
+            const s = String(url || '').trim();
+            if (!s || /^data:|^blob:/i.test(s)) return '';
+            try {
+                const u = new URL(s, location.href);
+                if (u.origin === location.origin && u.pathname.startsWith('/assets/')) return u.pathname;
+            } catch (_) {}
+            return '';
+        }
+        function registerLocalAssetPreview(url, dataUrl) {
+            const p = normalizeAssetPath(url);
+            if (!p || !dataUrl) return;
+            if (localAssetPreviewCache.size >= 40) {
+                localAssetPreviewCache.delete(localAssetPreviewCache.keys().next().value);
+            }
+            localAssetPreviewCache.set(p, dataUrl);
+        }
+        document.addEventListener('error', e => {
+            const el = e.target;
+            if (!el || el.tagName !== 'IMG') return;
+            const rawSrc = el.getAttribute('src') || '';
+            const p = normalizeAssetPath(rawSrc);
+            if (!p) return;
+            const cached = localAssetPreviewCache.get(p);
+            if (cached && el.src !== cached) {
+                el.src = cached;
+                return;
+            }
+            const tries = Number(el.dataset.assetRetry || 0);
+            if (tries < 2 && !el.dataset.assetRetryPending) {
+                el.dataset.assetRetryPending = '1';
+                setTimeout(() => {
+                    if (!el.isConnected) return;
+                    delete el.dataset.assetRetryPending;
+                    el.dataset.assetRetry = String(tries + 1);
+                    el.src = `${p}?r=${Date.now()}`;
+                }, tries === 0 ? 4500 : 10000);
+            }
+        }, true);
+
         async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84, opts = {}) {
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let finalFile = file;
@@ -10068,6 +10469,7 @@
                     if (res.ok) {
                         const data = await res.json().catch(() => null);
                         if (data && data.url) {
+                            if (!isVid && base64Data) registerLocalAssetPreview(data.url, base64Data);
                             let previewUrl = '';
                             if (isVid && vidPreviewFile) {
                                 try {
@@ -11919,13 +12321,19 @@
             renderStorefrontCanvas();
         }
 
-        function uploadSfStickerImg(idx, si, input) {
-            const file = input.files[0];
-            if (!file) return;
-            compressIconImage(file, 256, dataUrl => {
-                updateSfStickerItem(idx, si, { img: dataUrl, mediaMode: 'img' });
-                toast('📷 อัปโหลดรูปการ์ดแล้ว');
-            });
+        async function uploadSfStickerImg(idx, si, input) {
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
+            try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปการ์ด' });
+                if (!file) return;
+                compressIconImage(file, 256, dataUrl => {
+                    updateSfStickerItem(idx, si, { img: dataUrl, mediaMode: 'img' });
+                    toast('📷 อัปโหลดรูปการ์ดแล้ว');
+                });
+            } finally {
+                if (input) input.value = '';
+            }
         }
 
         function deleteSfSticker(idx, si) {
@@ -11997,13 +12405,19 @@
             renderStorefrontCanvas();
         }
 
-        function uploadSfCharImg(idx, ci, input) {
-            const file = input.files[0];
-            if (!file) return;
-            compressIconImage(file, 256, dataUrl => {
-                updateSfCharItem(idx, ci, { img: dataUrl, mediaMode: 'img' });
-                toast('📷 อัปโหลดรูปเมนูแล้ว');
-            });
+        async function uploadSfCharImg(idx, ci, input) {
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
+            try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปเมนู' });
+                if (!file) return;
+                compressIconImage(file, 256, dataUrl => {
+                    updateSfCharItem(idx, ci, { img: dataUrl, mediaMode: 'img' });
+                    toast('📷 อัปโหลดรูปเมนูแล้ว');
+                });
+            } finally {
+                if (input) input.value = '';
+            }
         }
 
         function deleteSfCharItem(idx, ci) {
@@ -12041,13 +12455,19 @@
             renderStorefrontCanvas();
         }
 
-        function uploadSfAppImg(idx, ai, input) {
-            const file = input.files[0];
-            if (!file) return;
-            compressIconImage(file, 256, dataUrl => {
-                updateSfAppIcon(idx, ai, { img: dataUrl, mediaMode: 'img' });
-                toast('📷 อัปโหลดรูปไอคอนแล้ว');
-            });
+        async function uploadSfAppImg(idx, ai, input) {
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
+            try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปไอคอน' });
+                if (!file) return;
+                compressIconImage(file, 256, dataUrl => {
+                    updateSfAppIcon(idx, ai, { img: dataUrl, mediaMode: 'img' });
+                    toast('📷 อัปโหลดรูปไอคอนแล้ว');
+                });
+            } finally {
+                if (input) input.value = '';
+            }
         }
 
         function deleteSfAppIcon(idx, ai) {
@@ -12068,18 +12488,24 @@
             toast('นำกล่องออกจากหน้านี้ออกแล้ว');
         }
 
-        function uploadBlockImage(idx, input) {
-            const file = input.files[0];
-            if (!file) return;
-            const arr = getActiveBlockArray();
-            const reader = new FileReader();
-            reader.onload = e => {
-                arr[idx].img = e.target.result;
+        async function uploadBlockImage(idx, input) {
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
+            try {
+                const file = await openImageCropModal(rawFile, { aspect: 'free', title: '✂️ ครอปรูปในกล่อง' });
+                if (!file) return;
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.84);
+                const arr = getActiveBlockArray();
+                if (arr && arr[idx]) arr[idx].img = url;
                 persist();
                 renderStorefrontCanvas();
-                toast('📷 เปลี่ยนรูปในกล่องแล้ว');
-            };
-            reader.readAsDataURL(file);
+                if (uploadWarning) toast(`⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? '📷 อัปโหลดรูปในกล่องเข้า assets/ แล้ว' : '📷 เปลี่ยนรูปในกล่องแล้ว');
+            } catch (_) {
+                toast('อัปโหลดรูปไม่สำเร็จ');
+            } finally {
+                if (input) input.value = '';
+            }
         }
 
         function updateSfProfileField(key, val) {
@@ -12088,19 +12514,26 @@
             if (key === 'name') renderHeaderMeta();
         }
 
-        function uploadSfProfileAvatar(input) {
-            const file = input.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = e => {
-                STATE.home.avatar = e.target.result;
+        async function uploadSfProfileAvatar(input) {
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
+            try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, title: '✂️ ครอปรูปโปรไฟล์' });
+                if (!file) return;
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 600, 0.84);
+                STATE.home.avatar = url;
                 persist();
                 renderHeaderMeta();
-                if ($('#profAvatar')) $('#profAvatar').value = e.target.result;
+                if ($('#profAvatar')) $('#profAvatar').value = url;
+                if (typeof renderProfAvatarPreview === 'function') renderProfAvatarPreview();
                 renderStorefrontCanvas();
-                toast('📷 เปลี่ยนรูปโปรไฟล์แล้ว');
-            };
-            reader.readAsDataURL(file);
+                if (uploadWarning) toast(`⚠ อัปโหลดรูปโปรไฟล์เข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
+                else toast(isAsset ? '📷 อัปโหลดรูปโปรไฟล์เข้า assets/ แล้ว' : '📷 เปลี่ยนรูปโปรไฟล์แล้ว');
+            } catch (_) {
+                toast('อัปโหลดรูปโปรไฟล์ไม่สำเร็จ');
+            } finally {
+                if (input) input.value = '';
+            }
         }
 
         function ensureMinimalLinks() {
@@ -15694,9 +16127,11 @@
         }
 
         async function uploadProfAvatar(input) {
-            const file = input?.files?.[0];
-            if (!file) return;
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
             try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, title: '✂️ ครอปรูปโปรไฟล์' });
+                if (!file) return;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 600, 0.84);
                 $('#profAvatar').value = url;
                 STATE.home.avatar = url;
@@ -15724,6 +16159,11 @@
             const img = document.createElement('img');
             img.alt = `ตัวอย่างแบนเนอร์ #${idx + 1}`;
             img.onerror = () => {
+                const cached = typeof normalizeAssetPath === 'function' ? localAssetPreviewCache.get(normalizeAssetPath(src)) : '';
+                if (cached && img.src !== cached) {
+                    img.src = cached;
+                    return;
+                }
                 box.textContent = 'ไม่สามารถโหลดรูปตัวอย่างได้';
             };
             img.src = src;
@@ -15763,9 +16203,11 @@
         }
 
         async function uploadProfBanner(idx, input) {
-            const file = input?.files?.[0];
-            if (!file) return;
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
             try {
+                const file = await openImageCropModal(rawFile, { aspect: '2:1', title: '✂️ ครอปแบนเนอร์สไลด์' });
+                if (!file) return;
                 const { url, preview, isAsset, uploadWarning } = await uploadMediaSmart(file, 1200, 0.84);
                 STATE.home.banners[idx].img = url;
                 persist();
@@ -15922,13 +16364,16 @@
         }
 
         async function uploadRateImg(idx, input) {
-            const file = input?.files?.[0];
-            if (!file) return;
+            const rawFile = input?.files?.[0];
+            if (!rawFile) return;
             try {
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', title: '✂️ ครอปรูปตัวอย่างสไตล์' });
+                if (!file) return;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 900, 0.82);
                 STATE.rates[idx].img = url;
                 persist();
                 renderRatesAdmin();
+                if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
                 else toast(isAsset ? 'อัปโหลดรูปตัวอย่างเข้า assets/ แล้ว' : 'อัปโหลดรูปตัวอย่างสไตล์แล้ว');
             } catch (_) {

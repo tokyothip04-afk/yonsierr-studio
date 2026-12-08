@@ -4783,6 +4783,47 @@
             }
         }
 
+        const localAssetPreviewCache = new Map();
+        function normalizeAssetPath(url) {
+            const s = String(url || '').trim();
+            if (!s || /^data:|^blob:/i.test(s)) return '';
+            try {
+                const u = new URL(s, location.href);
+                if (u.origin === location.origin && u.pathname.startsWith('/assets/')) return u.pathname;
+            } catch (_) {}
+            return '';
+        }
+        function registerLocalAssetPreview(url, dataUrl) {
+            const p = normalizeAssetPath(url);
+            if (!p || !dataUrl) return;
+            if (localAssetPreviewCache.size >= 40) {
+                localAssetPreviewCache.delete(localAssetPreviewCache.keys().next().value);
+            }
+            localAssetPreviewCache.set(p, dataUrl);
+        }
+        document.addEventListener('error', e => {
+            const el = e.target;
+            if (!el || el.tagName !== 'IMG') return;
+            const rawSrc = el.getAttribute('src') || '';
+            const p = normalizeAssetPath(rawSrc);
+            if (!p) return;
+            const cached = localAssetPreviewCache.get(p);
+            if (cached && el.src !== cached) {
+                el.src = cached;
+                return;
+            }
+            const tries = Number(el.dataset.assetRetry || 0);
+            if (tries < 2 && !el.dataset.assetRetryPending) {
+                el.dataset.assetRetryPending = '1';
+                setTimeout(() => {
+                    if (!el.isConnected) return;
+                    delete el.dataset.assetRetryPending;
+                    el.dataset.assetRetry = String(tries + 1);
+                    el.src = `${p}?r=${Date.now()}`;
+                }, tries === 0 ? 4500 : 10000);
+            }
+        }, true);
+
         async function uploadMediaSmart(file, maxSize = 1000, quality = 0.84, opts = {}) {
             const isVid = /^video\//i.test(file.type) || /\.(mp4|webm|mov|m4v)$/i.test(file.name || '');
             let finalFile = file;
@@ -4915,6 +4956,7 @@
                     if (res.ok) {
                         const data = await res.json().catch(() => null);
                         if (data && data.url) {
+                            if (!isVid && base64Data) registerLocalAssetPreview(data.url, base64Data);
                             let previewUrl = '';
                             if (isVid && vidPreviewFile) {
                                 try {
