@@ -2035,17 +2035,15 @@
             border-color: #c2ef7a;
             color: #366321;
         }
+        .sf-scope-tag.maybe {
+            background: #fef9c3;
+            border-color: #facc15;
+            color: #854d0e;
+        }
         .sf-scope-tag.no {
             background: #fff0f4;
             border-color: #f0a7bb;
             color: #a0405d;
-            text-decoration: line-through;
-        }
-        .sf-scope-tag.no.is-edit {
-            text-decoration: none;
-        }
-        .sf-scope-tag.no.is-edit .sf-scope-txt {
-            text-decoration: line-through;
         }
         .sf-scope-txt {
             min-width: 18px;
@@ -5833,6 +5831,11 @@
         let artPickFilter = 'all';
         let artPickExpanded = false;
 
+        function getScopeLevel(it) {
+            if (it && (it.level === 'yes' || it.level === 'maybe' || it.level === 'no')) return it.level;
+            return it && it.ok ? 'yes' : 'no';
+        }
+
         function ensureScopeItems(blk) {
             if (!Array.isArray(blk.items)) blk.items = clone(STATE.home.scope);
             return blk.items;
@@ -6632,23 +6635,29 @@
             }
             if (b.type === 'scope') {
                 const items = ensureScopeItems(b);
+                const icoMap = { yes: '✓', maybe: '○', no: '✕' };
                 return `
                     <article class="sf-panel${tintCls(b)}">
                         <div class="sf-panel-tag">
                             <span ${edAttr()} oninput="getActiveBlockArray()[${idx}].tag=this.textContent;persist()">${esc(b.tag)}</span>
                             <div class="vb-edit-only" style="margin-left:auto;display:flex;gap:4px">
-                                <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, true)">+ รับ</button>
-                                <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, false)">+ ไม่รับ</button>
+                                <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, 'yes')">+ ✓ รับ</button>
+                                <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, 'maybe')">+ ○ พอได้</button>
+                                <button type="button" class="vb-ico" onclick="addSfScopeItem(${idx}, 'no')">+ ✕ ไม่รับ</button>
                             </div>
                         </div>
                         <div class="sf-scope">
-                            ${items.map((it, si) => bPreview
-                    ? `<span class="sf-scope-tag ${it.ok ? 'yes' : 'no'}">${it.ok ? '✓ ' : ''}${esc(it.t)}</span>`
-                    : `<span class="sf-scope-tag ${it.ok ? 'yes' : 'no'} is-edit">
-                                    <button type="button" class="sf-scope-act" title="สลับรับ / ไม่รับ" onclick="toggleSfScopeOk(${idx}, ${si})">${it.ok ? '✓' : '✕'}</button>
+                            ${items.map((it, si) => {
+                    const lv = getScopeLevel(it);
+                    const ico = icoMap[lv] || '✓';
+                    return bPreview
+                        ? `<span class="sf-scope-tag ${lv}">${ico} ${esc(it.t)}</span>`
+                        : `<span class="sf-scope-tag ${lv} is-edit">
+                                    <button type="button" class="sf-scope-act" title="สลับ: ชิวๆ (✓) / พอได้ (○) / ไม่รับ (✕)" onclick="toggleSfScopeOk(${idx}, ${si})">${ico}</button>
                                     <span class="sf-scope-txt" ${edAttr()} oninput="ensureScopeItems(getActiveBlockArray()[${idx}])[${si}].t=this.textContent;persist()">${esc(it.t)}</span>
                                     <button type="button" class="sf-scope-del" title="ลบรายการ" onclick="deleteSfScopeItem(${idx}, ${si})">×</button>
-                                </span>`).join('')}
+                                </span>`;
+                }).join('')}
                         </div>
                     </article>`;
             }
