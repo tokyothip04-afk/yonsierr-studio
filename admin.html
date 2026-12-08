@@ -9553,7 +9553,7 @@
             if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
             toast('เพิ่มประเภทงานใหม่แล้ว');
         }
-        function compressImageFileToDataUrl(file, maxSize = 900, quality = 0.82) {
+        function compressImageFileToDataUrl(file, maxSize = 2048, quality = 0.92) {
             return new Promise((resolve, reject) => {
                 if (!file) return reject(new Error('No file'));
                 const reader = new FileReader();
@@ -9569,6 +9569,9 @@
                         let w = img.naturalWidth || img.width;
                         let h = img.naturalHeight || img.height;
                         if (!w || !h) return resolve(dataUrl);
+                        if (w <= maxSize && h <= maxSize && file.size <= 3 * 1024 * 1024 && /^image\/(jpeg|jpg|webp|png)$/i.test(file.type || '')) {
+                            return resolve(dataUrl);
+                        }
                         if (w > maxSize || h > maxSize) {
                             const ratio = Math.min(maxSize / w, maxSize / h);
                             w = Math.round(w * ratio);
@@ -9578,6 +9581,8 @@
                         canvas.width = w;
                         canvas.height = h;
                         const ctx = canvas.getContext('2d');
+                        ctx.imageSmoothingEnabled = true;
+                        ctx.imageSmoothingQuality = 'high';
                         ctx.drawImage(img, 0, 0, w, h);
                         try {
                             const out = canvas.toDataURL('image/webp', quality);
@@ -9798,7 +9803,7 @@
                     const sw = Math.max(2, Math.min(img.naturalWidth - sx, (bw / dw) * img.naturalWidth));
                     const sh = Math.max(2, Math.min(img.naturalHeight - sy, (bh / dh) * img.naturalHeight));
 
-                    const maxOut = Number(opts.maxOut) || 1200;
+                    const maxOut = Number(opts.maxOut) || 1800;
                     const outScale = Math.max(sw, sh) > maxOut ? (maxOut / Math.max(sw, sh)) : 1;
                     const ow = Math.max(2, Math.round(sw * outScale));
                     const oh = Math.max(2, Math.round(sh * outScale));
@@ -9820,7 +9825,7 @@
                     outCanvas.toBlob(blob => {
                         if (!blob) return cleanup(file);
                         cleanup(new File([blob], `${stem}${ext}`, { type: outMime }));
-                    }, outMime, 0.92);
+                    }, outMime, 0.94);
                 };
 
                 zoomSl.addEventListener('input', onZoom);
@@ -9843,9 +9848,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: '1:1', title: '✂️ ครอปรูปปกประเภทงาน' });
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', maxOut: 1200, title: '✂️ ครอปรูปปกประเภทงาน' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 800, 0.82);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1200, 0.92);
                 updateServiceField(idx, { coverImg: url });
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปปกเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
                 else toast(isAsset ? 'อัปโหลดรูปปกเข้า assets/ แล้ว' : 'อัปโหลดรูปปกแฟ้มแล้ว');
@@ -12284,11 +12289,13 @@
                     canvas.width = w;
                     canvas.height = h;
                     const ctx = canvas.getContext('2d');
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.imageSmoothingQuality = 'high';
                     ctx.clearRect(0, 0, w, h);
                     ctx.drawImage(img, 0, 0, w, h);
                     const keepAlpha = /png|webp|gif|svg/i.test(file.type || '');
                     const mime = keepAlpha ? (file.type === 'image/webp' ? 'image/webp' : 'image/png') : 'image/jpeg';
-                    cb(canvas.toDataURL(mime, keepAlpha ? undefined : 0.85));
+                    cb(canvas.toDataURL(mime, keepAlpha ? undefined : 0.92));
                 };
                 img.onerror = () => cb(ev.target.result);
                 img.src = ev.target.result;
@@ -12327,7 +12334,7 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปการ์ด' });
                 if (!file) return;
-                compressIconImage(file, 256, dataUrl => {
+                compressIconImage(file, 512, dataUrl => {
                     updateSfStickerItem(idx, si, { img: dataUrl, mediaMode: 'img' });
                     toast('📷 อัปโหลดรูปการ์ดแล้ว');
                 });
@@ -12411,7 +12418,7 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปเมนู' });
                 if (!file) return;
-                compressIconImage(file, 256, dataUrl => {
+                compressIconImage(file, 512, dataUrl => {
                     updateSfCharItem(idx, ci, { img: dataUrl, mediaMode: 'img' });
                     toast('📷 อัปโหลดรูปเมนูแล้ว');
                 });
@@ -12461,7 +12468,7 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', keepAlpha: true, maxOut: 512, title: '✂️ ครอปรูปไอคอน' });
                 if (!file) return;
-                compressIconImage(file, 256, dataUrl => {
+                compressIconImage(file, 512, dataUrl => {
                     updateSfAppIcon(idx, ai, { img: dataUrl, mediaMode: 'img' });
                     toast('📷 อัปโหลดรูปไอคอนแล้ว');
                 });
@@ -12492,9 +12499,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: 'free', title: '✂️ ครอปรูปในกล่อง' });
+                const file = await openImageCropModal(rawFile, { aspect: 'free', maxOut: 1800, title: '✂️ ครอปรูปในกล่อง' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.84);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1800, 0.92);
                 const arr = getActiveBlockArray();
                 if (arr && arr[idx]) arr[idx].img = url;
                 persist();
@@ -12518,9 +12525,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, title: '✂️ ครอปรูปโปรไฟล์' });
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, maxOut: 1000, title: '✂️ ครอปรูปโปรไฟล์' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 600, 0.84);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.92);
                 STATE.home.avatar = url;
                 persist();
                 renderHeaderMeta();
@@ -15236,7 +15243,7 @@
                 }
                 if (isVidInput) toast(compressVideo ? 'กำลังบีบอัดวิดีโอ + สร้างพรีวิว/ภาพปก กรุณารอสักครู่...' : 'กำลังสร้างพรีวิว/ภาพปกและอัปโหลด...');
                 const vidOpts = getVidCompressOpts(presetVal);
-                const res = await uploadMediaSmart(file, 1000, 0.82, {
+                const res = await uploadMediaSmart(file, 2048, 0.92, {
                     compressVideo,
                     ...vidOpts,
                     generatePreview: true,
@@ -16130,9 +16137,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, title: '✂️ ครอปรูปโปรไฟล์' });
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, maxOut: 1000, title: '✂️ ครอปรูปโปรไฟล์' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 600, 0.84);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.92);
                 $('#profAvatar').value = url;
                 STATE.home.avatar = url;
                 persist();
@@ -16206,9 +16213,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: '2:1', title: '✂️ ครอปแบนเนอร์สไลด์' });
+                const file = await openImageCropModal(rawFile, { aspect: '2:1', maxOut: 2000, title: '✂️ ครอปแบนเนอร์สไลด์' });
                 if (!file) return;
-                const { url, preview, isAsset, uploadWarning } = await uploadMediaSmart(file, 1200, 0.84);
+                const { url, preview, isAsset, uploadWarning } = await uploadMediaSmart(file, 2000, 0.92);
                 STATE.home.banners[idx].img = url;
                 persist();
                 loadProfileForm();
@@ -16367,9 +16374,9 @@
             const rawFile = input?.files?.[0];
             if (!rawFile) return;
             try {
-                const file = await openImageCropModal(rawFile, { aspect: '1:1', title: '✂️ ครอปรูปตัวอย่างสไตล์' });
+                const file = await openImageCropModal(rawFile, { aspect: '1:1', maxOut: 1600, title: '✂️ ครอปรูปตัวอย่างสไตล์' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 900, 0.82);
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1600, 0.92);
                 STATE.rates[idx].img = url;
                 persist();
                 renderRatesAdmin();
@@ -16954,7 +16961,7 @@
                 } else {
                     setGalVidProgress(null);
                 }
-                const res = await uploadMediaSmart(file, 1000, 0.82, {
+                const res = await uploadMediaSmart(file, 2048, 0.92, {
                     compressVideo,
                     ...vidOpts,
                     generatePreview: true,
