@@ -4547,6 +4547,18 @@
             background: #0f172a;
         }
 
+        .sf-window video,
+        .sf-lightbox video {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .sf-window video::-internal-media-controls-download-button,
+        .sf-lightbox video::-internal-media-controls-download-button {
+            display: none;
+        }
+
         .sf-lb-art .sf-lb-vid-status {
             position: absolute;
             left: 50%;
@@ -13347,7 +13359,7 @@
                     const mediaHtml = !hasImg
                         ? `<span>${esc(a.e)}</span>`
                         : (isVid
-                            ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} muted loop playsinline preload="none"></video><span class="sf-vid-full-hint">▶ กดดูเต็ม</span>`
+                            ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;"></video><span class="sf-vid-full-hint">▶ กดดูเต็ม</span>`
                             : `<img src="${esc(a.img)}" alt="${esc(a.t)}" loading="lazy" decoding="async">`);
                     const clickAttr = (bPreview && realIdx >= 0) ? ` onclick="openSfLb(${realIdx})"` : '';
                     const cursorCss = (bPreview && realIdx >= 0) ? 'cursor:pointer;' : '';
@@ -14866,7 +14878,7 @@
                                     </div>` : ''}
                                 ${!bPreview && Number(g.rating) > 0 ? `<span class="sf-gal-star-badge vb-edit-only">★ ${Number(g.rating)}</span>` : ''}
                                 ${badgeTxt ? `<span class="play-badge">${esc(badgeTxt)}</span>` : ''}
-                                ${hasImg ? (isVid ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" onloadedmetadata="layoutGalleryMasonry()" onloadeddata="layoutGalleryMasonry()"></video><span class="sf-vid-full-hint">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
+                                ${hasImg ? (isVid ? `<video class="sf-auto-vid" data-src="${esc(thumbSrc)}" data-is-preview="${hasPreview ? '1' : '0'}" ${g.poster ? `poster="${esc(g.poster)}"` : ''} muted loop playsinline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;" onloadedmetadata="layoutGalleryMasonry()" onloadeddata="layoutGalleryMasonry()"></video><span class="sf-vid-full-hint">▶ กดเพื่อดูวิดีโอเต็ม</span>` : `<img src="${esc(g.img)}" alt="${esc(g.t)}" loading="lazy" decoding="async" onload="layoutGalleryMasonry()">`) : `<span>${esc(g.e)}</span>`}
                             </div>`;
             }).join('')}
                     </div>
@@ -14896,7 +14908,7 @@
             art.classList.toggle('is-video', isVid);
             art.innerHTML = a.img
                 ? (isVid
-                    ? `<video id="sfLbVideo" src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls playsinline loop preload="auto"></video><div class="sf-lb-vid-status" id="sfLbVidStatus">กำลังโหลดวิดีโอ...</div><button type="button" class="sf-lb-unmute-btn" id="sfLbUnmuteBtn" style="display:none">🔇 แตะเปิดเสียง</button>`
+                    ? `<video id="sfLbVideo" src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls playsinline loop preload="auto" controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false;"></video><div class="sf-lb-vid-status" id="sfLbVidStatus">กำลังโหลดวิดีโอ...</div><button type="button" class="sf-lb-unmute-btn" id="sfLbUnmuteBtn" style="display:none">🔇 แตะเปิดเสียง</button>`
                     : `<img src="${esc(a.img)}" alt="${esc(a.t)}">`)
                 : `<span>${esc(a.e)}</span>`;
             const lbTitle = $('#sfLbTitle');
