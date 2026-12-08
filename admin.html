@@ -14517,10 +14517,6 @@
                                 <button type="button" class="sf-calc-ex-use" onclick="applySfBriefExample()">${uiIco('copy')} นำโครงบรีฟนี้ไปใช้ในช่องด้านล่าง</button>
                             </div>
                             <input type="text" id="sfCClient" value="${esc(sfCalcBrief.client)}" placeholder="ชื่อเล่น / แอคเคานต์ติดต่อ (เช่น @mint)" oninput="sfCalcBrief.client=this.value">
-                            <div class="sf-calc-usage-row" role="group" aria-label="ประเภทการใช้งาน">
-                                <button type="button" class="sf-calc-usage-btn ${sfCalcBrief.usage === 'ใช้ส่วนตัว' ? 'on' : ''}" onclick="setSfCalcUsage('ใช้ส่วนตัว', this)">ใช้ส่วนตัว</button>
-                                <button type="button" class="sf-calc-usage-btn ${sfCalcBrief.usage === 'เชิงพาณิชย์' ? 'on' : ''}" onclick="setSfCalcUsage('เชิงพาณิชย์', this)">เชิงพาณิชย์</button>
-                            </div>
                             <textarea id="sfCBrief" placeholder="บรีฟคร่าวๆ (เช่น ตัวละคร, ท่าทาง, โทนสี, กำหนดส่ง...)" oninput="sfCalcBrief.brief=this.value">${esc(sfCalcBrief.brief)}</textarea>
                         </div>
                         <div class="sf-total">
@@ -14601,7 +14597,7 @@
             return { items, total };
         }
 
-        let sfCalcBrief = { client: '', usage: 'ใช้ส่วนตัว', brief: '' };
+        let sfCalcBrief = { client: '', brief: '' };
         let sfShowBriefEx = false;
         function getBriefExample(svc) {
             const custom = svc && typeof svc.briefExample === 'string' ? svc.briefExample.trim() : '';
@@ -14631,10 +14627,6 @@
             }
             toast('เติมตัวอย่างการบรีฟแล้ว แก้ไขต่อได้เลยค่ะ');
         }
-        function setSfCalcUsage(val, btn) {
-            sfCalcBrief.usage = val || 'ใช้ส่วนตัว';
-            document.querySelectorAll('.sf-calc-usage-btn').forEach(b => b.classList.toggle('on', b === btn));
-        }
 
         function calcSf() {
             const { total } = getSfCalcSummary();
@@ -14648,17 +14640,12 @@
             if (!summary.items.length) return toast('กรุณาเลือกรายการที่เปิดรับก่อนนะคะ');
             const free = STATE.queue.filter(q => !q.who || !q.who.trim()).length;
             const clientTxt = (sfCalcBrief.client || '').trim();
-            const usageTxt = sfCalcBrief.usage || 'ใช้ส่วนตัว';
             const briefTxt = (sfCalcBrief.brief || '').trim();
 
             if (typeof currentOrderItems !== 'undefined') {
                 currentOrderItems = clone(summary.items);
                 if (clientTxt && $('#ordClient')) $('#ordClient').value = clientTxt;
-                if ($('#ordNote')) {
-                    const noteParts = [`ประเภท: ${usageTxt}`];
-                    if (briefTxt) noteParts.push(briefTxt);
-                    $('#ordNote').value = noteParts.join(' · ');
-                }
+                if ($('#ordNote')) $('#ordNote').value = briefTxt;
                 if (typeof renderOrderItems === 'function') renderOrderItems();
                 if (typeof renderReceiptPreview === 'function') renderReceiptPreview();
                 toast(free ? `ส่งรายการเข้าใบสลิปแล้ว (${fmt(summary.total)}) — เหลือ ${free} คิว` : 'คิวเต็มแล้ว ลองใหม่รอบหน้านะคะ');
@@ -14668,7 +14655,7 @@
             const lines = [
                 `สนใจสั่งงานคอมมิชชั่น (${STATE.home?.name || 'Yonsierr'})`,
                 ...(clientTxt ? [`ผู้ติดต่อ: ${clientTxt}`] : []),
-                `หมวดงาน: ${svc ? svc.name : bMode} (${usageTxt})`,
+                `หมวดงาน: ${svc ? svc.name : bMode}`,
                 ...summary.items.map(it => `• ${it.desc}${it.qty > 1 ? ' x' + it.qty : ''} = ${fmt(it.qty * it.price)}`),
                 `ยอดประเมินรวม: ${fmt(summary.total)}`,
                 `มัดจำ 50%: ${fmt(Math.ceil(summary.total / 2))}`,
