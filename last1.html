@@ -3837,6 +3837,13 @@
             outline: 2px solid var(--jade);
         }
 
+        .cal-cell.past {
+            background: #f1f5f9 !important;
+            border-color: #cbd5e1 !important;
+            color: #94a3b8 !important;
+            opacity: .75;
+        }
+
         .toast {
             position: fixed;
             bottom: 82px;
@@ -7920,6 +7927,10 @@
 
         let calDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
         let sfSelCalKey = '';
+        function getLocalTodayKey() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        }
         function renderSfQueue() {
             const headToggle = `
                 <div class="sf-seg" data-no-page-swipe="true">
@@ -7936,17 +7947,25 @@
                 const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
                 const firstDow = new Date(y, m, 1).getDay();
                 const daysInMonth = new Date(y, m + 1, 0).getDate();
-                const todayKey = new Date().toISOString().slice(0, 10);
+                const todayKey = getLocalTodayKey();
                 const dows = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => `<div class="cal-dow">${d}</div>`).join('');
                 const blanks = Array.from({ length: firstDow }, () => `<div class="cal-cell blank"></div>`).join('');
                 const cells = Array.from({ length: daysInMonth }, (_, idx) => {
                     const day = idx + 1;
                     const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    const st = STATE.calendar[key] || '';
+                    const isPast = key < todayKey;
+                    const st = isPast ? 'past' : (STATE.calendar[key] || 'free');
                     return `<div class="cal-cell ${st} ${key === todayKey ? 'today' : ''} ${key === sfSelCalKey ? 'sel' : ''}" onclick="selectSfCalDay('${key}')">${day}</div>`;
                 }).join('');
-                const stText = { free: 'ว่าง — จองคิววันนี้ได้เลย', busy: 'ติดคิว — มีงานในมือแล้ว', off: 'วันหยุดพักผ่อน' };
-                const selInfo = sfSelCalKey ? `<b>${sfSelCalKey}</b> · ${stText[STATE.calendar[sfSelCalKey]] || 'ยังไม่ได้กำหนดสถานะ'}` : 'แตะที่วันเพื่อดูสถานะ ✦';
+                const stText = {
+                    past: 'วันที่ผ่านมาแล้ว (ปิดรับ)',
+                    free: 'ว่าง — จองคิววันนี้ได้เลย',
+                    busy: 'ติดคิว — มีงานในมือแล้ว',
+                    off: 'วันหยุดพักผ่อน'
+                };
+                const selIsPast = Boolean(sfSelCalKey && sfSelCalKey < todayKey);
+                const selSt = selIsPast ? 'past' : (STATE.calendar[sfSelCalKey] || 'free');
+                const selInfo = sfSelCalKey ? `<b>${sfSelCalKey}</b> · ${stText[selSt]}` : 'แตะที่วันเพื่อดูสถานะ ✦';
 
                 return `<div class="sf-pages">${headToggle}
                     <article class="sf-panel">
@@ -7961,6 +7980,7 @@
                             <span><i style="background:#eafadc"></i>ว่าง</span>
                             <span><i style="background:#dceaf3"></i>ติดคิว</span>
                             <span><i style="background:#fff0f4"></i>หยุด</span>
+                            <span><i style="background:#f1f5f9;border-color:#cbd5e1"></i>ผ่านมาแล้ว</span>
                         </div>
                         <div class="sf-day-info">${selInfo}</div>
                     </article></div>`;
