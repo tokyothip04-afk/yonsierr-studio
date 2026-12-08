@@ -2218,6 +2218,8 @@
         }
         .sf-gb-card {
             position: relative;
+            display: flex;
+            flex-direction: column;
             border: 2px solid #7ab94a;
             border-radius: var(--sf-radius);
             padding: 13px;
@@ -2239,11 +2241,24 @@
             font-size: 10.5px;
             color: #5b8c3b;
         }
+        .sf-gb-pinned {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+        }
+        .sf-gb-msg.is-pinned {
+            background: rgba(255, 251, 235, .96);
+            border-color: #f5c842;
+        }
         .sf-gb-list {
             display: flex;
             flex-direction: column;
+            flex: 1 1 auto;
             gap: 8px;
-            max-height: 210px;
+            min-height: 76px;
+            max-height: 260px;
             overflow-y: auto;
             padding-right: 2px;
         }
@@ -3361,6 +3376,15 @@
         .vb-body > .sf-gb-wrap {
             display: flex;
             flex-direction: column;
+        }
+        .vb-body > .sf-gb-wrap {
+            flex: 1 1 auto;
+        }
+        .vb-body > .sf-gb-wrap > .sf-gb-card {
+            flex: 1 1 auto;
+        }
+        .vb-body > .sf-gb-wrap > .sf-gb-card > .sf-gb-list {
+            max-height: 420px;
         }
         .vb-body .sf-sign-wrap {
             display: flex;
@@ -6676,7 +6700,16 @@
             }
             if (b.type === 'guestbook') {
                 const avs = ['🐣', '🍋', '🍀', '🌼', '🫧', '🧁'];
-                const msgs = [...STATE.guestbook].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+                const pinnedMsgs = STATE.guestbook.filter(m => Boolean(m.pinned));
+                const normalMsgs = STATE.guestbook.filter(m => !m.pinned);
+                const renderGbMsg = (m, mi, isPin) => `
+                                    <div class="sf-gb-msg${isPin ? ' is-pinned' : ''}">
+                                        <span class="sf-gb-av">${esc(m.ava || avs[mi % avs.length])}</span>
+                                        <div>
+                                            <div style="font-weight:700;color:var(--jade);font-size:11px">@${esc(m.name)} ${isPin ? '📌' : ''}</div>
+                                            <div style="margin-top:2px;color:var(--ink)">${esc(m.text)}</div>
+                                        </div>
+                                    </div>`;
                 return `
                     <div class="sf-gb-wrap">
                         <div class="sf-gb-ears"><span></span><span></span></div>
@@ -6685,15 +6718,9 @@
                                 <h4>${esc(b.title)} · ${STATE.guestbook.length}</h4>
                                 <p>${esc(b.sub)}</p>
                             </div>
+                            ${pinnedMsgs.length ? `<div class="sf-gb-pinned">${pinnedMsgs.map((m, mi) => renderGbMsg(m, mi, true)).join('')}</div>` : ''}
                             <div class="sf-gb-list">
-                                ${msgs.map((m, mi) => `
-                                    <div class="sf-gb-msg">
-                                        <span class="sf-gb-av">${esc(m.ava || avs[mi % avs.length])}</span>
-                                        <div>
-                                            <div style="font-weight:700;color:var(--jade);font-size:11px">@${esc(m.name)} ${m.pinned ? '📌' : ''}</div>
-                                            <div style="margin-top:2px;color:var(--ink)">${esc(m.text)}</div>
-                                        </div>
-                                    </div>`).join('')}
+                                ${normalMsgs.map((m, mi) => renderGbMsg(m, mi, false)).join('')}
                             </div>
                             <form class="sf-gb-form" onsubmit="submitSfGuestbook(event)">
                                 <input id="sfCmName" type="text" maxlength="20" placeholder="ชื่อ" style="width:74px;flex-shrink:0">
