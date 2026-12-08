@@ -903,6 +903,37 @@
             width: 20px;
             background: #7dd3fc;
         }
+        .sf-banner-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 4;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, .85);
+            background: rgba(255, 255, 255, .78);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            color: var(--ink);
+            font-size: 16px;
+            line-height: 1;
+            display: grid;
+            place-items: center;
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .16);
+            transition: transform .15s ease, background .15s ease;
+        }
+        .sf-banner-nav:hover {
+            background: #fff;
+            transform: translateY(-50%) scale(1.06);
+        }
+        .sf-banner-nav.prev {
+            left: 10px;
+        }
+        .sf-banner-nav.next {
+            right: 10px;
+        }
         .sf-profile-card {
             background: rgba(255, 255, 255, .95);
             border: 1.5px var(--sf-border-style) var(--sf-accent);
@@ -5843,7 +5874,13 @@
             return d < 0 ? 'is-off-left' : 'is-off-right';
         }
 
-        function setSfSlide(i) {
+        let lastBannerUserAt = 0;
+        let lastBannerDragEndAt = 0;
+        let isBannerDragging = false;
+        let sfBannerAutoTimer = null;
+
+        function setSfSlide(i, fromUser = false) {
+            if (fromUser) lastBannerUserAt = Date.now();
             const rawCount = Math.max(1, (STATE.home.banners || []).length);
             const total = Math.max(1, getRenderBanners().length);
             bSlideIdx = ((i % total) + total) % total;
@@ -5859,12 +5896,28 @@
             $$('#sfBannerDots i').forEach((d, k) => d.classList.toggle('on', k === dotActive));
         }
 
+        function syncSfBannerAutoSlide() {
+            if (sfBannerAutoTimer) return;
+            sfBannerAutoTimer = setInterval(() => {
+                if (document.visibilityState === 'hidden') return;
+                if (typeof bPage !== 'undefined' && bPage !== 'home') return;
+                if (typeof bPreview !== 'undefined' && !bPreview) return;
+                if (typeof simOpen !== 'undefined' && !simOpen) return;
+                if ($('#sfLightbox')?.classList.contains('open')) return;
+                if (isBannerDragging) return;
+                if ((STATE.home.banners || []).length <= 1) return;
+                if (Date.now() - lastBannerUserAt < 5500) return;
+                setSfSlide(bSlideIdx + 1, false);
+            }, 4500);
+        }
+
         function onClickSfSlide(idx) {
+            if (Date.now() - lastBannerDragEndAt < 350) return;
             const renderList = getRenderBanners();
             const total = renderList.length;
             const isDesktopCenter = total > 1 && window.innerWidth >= 768 && !$('#sfWindow')?.classList.contains('is-mobile-sim');
             if (isDesktopCenter && idx !== bSlideIdx) {
-                setSfSlide(idx);
+                setSfSlide(idx, true);
                 return;
             }
             const bn = renderList[idx];
@@ -5877,12 +5930,36 @@
             const winEl = $('#sfWindow');
             if (!winEl) return;
             let sx = 0, sy = 0, st = 0, dx = 0, mode = '', locked = false;
+            const beginBannerDrag = (x, y) => {
+                sx = x; sy = y; st = Date.now();
+                dx = 0; locked = false;
+                mode = (STATE.home.banners || []).length > 1 ? 'banner' : '';
+            };
+            const finishBannerDrag = curDx => {
+                isBannerDragging = false;
+                const slidesEl = $('#sfSlides');
+                if (slidesEl) slidesEl.style.transition = '';
+                const bEl = $('.sf-banner');
+                const thresh = Math.min(42, ((bEl && bEl.clientWidth) || 320) * 0.14);
+                if (locked) lastBannerDragEndAt = Date.now();
+                if (locked && Math.abs(curDx) >= thresh) {
+                    setSfSlide(curDx < 0 ? bSlideIdx + 1 : bSlideIdx - 1, true);
+                } else {
+                    setSfSlide(bSlideIdx, locked);
+                }
+                mode = '';
+                locked = false;
+            };
             winEl.addEventListener('touchstart', e => {
                 if (e.touches.length !== 1) return;
+                if (e.target.closest('.sf-banner')) {
+                    if (e.target.closest('.sf-banner-dots, .sf-banner-nav')) { mode = ''; return; }
+                    beginBannerDrag(e.touches[0].clientX, e.touches[0].clientY);
+                    return;
+                }
                 sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
                 dx = 0; locked = false;
-                if (e.target.closest('.sf-banner')) mode = 'banner';
-                else if (e.target.closest('.vb-handle, .vb-drag-corner, .vb-topbar, .vb-toolbar, .vb-mini-bar, .vb-gear-btn, .vb-sheet, .vb-pop, .wp-backdrop, .wp-modal, .sf-art-strip, .sf-rate-types, [contenteditable="true"], input, textarea, select')) mode = '';
+                if (e.target.closest('.vb-handle, .vb-drag-corner, .vb-topbar, .vb-toolbar, .vb-mini-bar, .vb-gear-btn, .vb-sheet, .vb-pop, .wp-backdrop, .wp-modal, .sf-art-strip, .sf-rate-types, [contenteditable="true"], input, textarea, select')) mode = '';
                 else mode = 'page';
             }, { passive: true });
             winEl.addEventListener('touchmove', e => {
@@ -5893,8 +5970,8 @@
                     const slidesEl = $('#sfSlides');
                     if (!slidesEl) return;
                     if (!locked) {
-                        if (Math.abs(dy) > Math.abs(dx) + 6) { mode = ''; return; }
-                        if (Math.abs(dx) > 6) { locked = true; slidesEl.style.transition = 'none'; }
+                        if (Math.abs(dy) > Math.abs(dx) + 6) { mode = ''; isBannerDragging = false; return; }
+                        if (Math.abs(dx) > 6) { locked = true; isBannerDragging = true; slidesEl.style.transition = 'none'; }
                     }
                     if (locked) {
                         slidesEl.style.transform = `translateX(calc(-${bSlideIdx * 100}% + ${dx}px))`;
@@ -5909,15 +5986,8 @@
                 const curDy = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY - sy : 0;
                 const dt = Date.now() - st;
                 if (mode === 'banner') {
-                    const slidesEl = $('#sfSlides');
-                    if (slidesEl) slidesEl.style.transition = '';
-                    const bEl = $('.sf-banner');
-                    const thresh = Math.min(48, ((bEl && bEl.clientWidth) || 320) * 0.16);
-                    if (locked && Math.abs(curDx) >= thresh) {
-                        setSfSlide(curDx < 0 ? bSlideIdx + 1 : bSlideIdx - 1);
-                    } else {
-                        setSfSlide(bSlideIdx);
-                    }
+                    finishBannerDrag(curDx);
+                    return;
                 } else if (mode === 'page' && Math.abs(curDx) >= 52 && Math.abs(curDx) > Math.abs(curDy) * 1.25 && dt < 750) {
                     const commPage = ['comms', 'rates', 'calc'].includes(bPage) ? bPage : 'tos';
                     const order = ['home', 'gallery', commPage, 'queue'];
@@ -5931,6 +6001,34 @@
             };
             winEl.addEventListener('touchend', endSfSwipe, { passive: true });
             winEl.addEventListener('touchcancel', endSfSwipe, { passive: true });
+
+            // Desktop / mouse drag support for .sf-banner
+            let mouseDownBanner = false;
+            winEl.addEventListener('mousedown', e => {
+                if (e.button !== 0 || !e.target.closest('.sf-banner') || e.target.closest('.sf-banner-dots, .sf-banner-nav')) return;
+                if ((STATE.home.banners || []).length <= 1) return;
+                mouseDownBanner = true;
+                beginBannerDrag(e.clientX, e.clientY);
+            });
+            window.addEventListener('mousemove', e => {
+                if (!mouseDownBanner || mode !== 'banner') return;
+                dx = e.clientX - sx;
+                const slidesEl = $('#sfSlides');
+                if (!slidesEl) return;
+                if (!locked && Math.abs(dx) > 6) {
+                    locked = true;
+                    isBannerDragging = true;
+                    slidesEl.style.transition = 'none';
+                }
+                if (locked) {
+                    slidesEl.style.transform = `translateX(calc(-${bSlideIdx * 100}% + ${dx}px))`;
+                }
+            });
+            window.addEventListener('mouseup', e => {
+                if (!mouseDownBanner) return;
+                mouseDownBanner = false;
+                if (mode === 'banner') finishBannerDrag(e.clientX - sx);
+            });
         })();
 
         let sfVideoIO = null;
@@ -6145,6 +6243,7 @@
             setupDragDrop();
             layoutBentoMasonry();
             requestAnimationFrame(() => layoutBentoMasonry());
+            syncSfBannerAutoSlide();
             sfVideoBootTimer = setTimeout(() => syncSfAutoVideos(), bPage === 'home' ? 350 : 80);
             if (bPage === 'calc') calcSf();
         }
@@ -6714,12 +6813,13 @@
                         </div>
                     </div>
                     ${bannerLinkPop}
-                    <div class="sf-banner ${isSingleBanner ? 'is-single' : 'is-center-mode'}" data-no-page-swipe="true">
+                    <div class="sf-banner ${isSingleBanner ? 'is-single' : 'is-center-mode'}">
                         <div class="sf-slides" id="sfSlides" style="transform:translateX(-${bSlideIdx * 100}%)">
-                            ${renderBanners.map((bn, idx) => `<div class="sf-slide ${getSlideSlotClass(idx, bSlideIdx, renderBanners.length)}" ${(bPreview && bn.linkTarget) ? 'style="cursor:pointer"' : ''} onclick="onClickSfSlide(${idx})"><img src="${esc(bn.img)}" alt="${esc(bn.cap)}" fetchpriority="high" decoding="async"></div>`).join('')}
+                            ${renderBanners.map((bn, idx) => `<div class="sf-slide ${getSlideSlotClass(idx, bSlideIdx, renderBanners.length)}" ${(bPreview && bn.linkTarget) ? 'style="cursor:pointer"' : ''} onclick="onClickSfSlide(${idx})"><img src="${esc(bn.img)}" alt="${esc(bn.cap)}" draggable="false" fetchpriority="high" decoding="async"></div>`).join('')}
                         </div>
+                        ${!isSingleBanner ? `<button type="button" class="sf-banner-nav prev" onclick="setSfSlide(bSlideIdx - 1, true)" aria-label="สไลด์ก่อนหน้า">‹</button><button type="button" class="sf-banner-nav next" onclick="setSfSlide(bSlideIdx + 1, true)" aria-label="สไลด์ถัดไป">›</button>` : ''}
                         <div class="sf-banner-dots" id="sfBannerDots">
-                            ${h.banners.map((_, i) => `<i class="${i === dotActive ? 'on' : ''}" onclick="setSfSlide(${i})"></i>`).join('')}
+                            ${h.banners.map((_, i) => `<i class="${i === dotActive ? 'on' : ''}" onclick="setSfSlide(${i}, true)"></i>`).join('')}
                         </div>
                     </div>
                 </section>
