@@ -3059,8 +3059,7 @@
         .sf-lightbox {
             position: fixed;
             inset: 0;
-            background: rgba(45, 68, 82, .65);
-            backdrop-filter: blur(6px);
+            background: rgba(25, 38, 50, .78);
             z-index: 600;
             display: none;
             align-items: center;
@@ -3088,6 +3087,15 @@
             place-items: center;
             font-size: 82px;
             overflow: hidden;
+        }
+        .sf-lb-art.is-video {
+            display: block;
+            overflow: visible;
+            border-radius: 0;
+            background: #0f172a !important;
+        }
+        .sf-lb-art.is-video video {
+            border-radius: 0;
         }
         .sf-lb-art img,
         .sf-lb-art video {
@@ -7648,11 +7656,20 @@
             sfLbRealIdx = realIdx;
             const a = STATE.gallery[realIdx];
             if (!a) return;
-            document.querySelectorAll('#sfWindow video.sf-auto-vid, #galAdminGrid video.sf-auto-vid').forEach(v => { try { v.pause(); } catch (_) {} });
+            const isVid = Boolean(a.img && isVideoUrl(a.img));
+            document.querySelectorAll('#sfWindow video.sf-auto-vid, #galAdminGrid video.sf-auto-vid').forEach(v => {
+                try {
+                    v.pause();
+                    if (isVid && v.dataset.src && v.getAttribute('src')) {
+                        v.removeAttribute('src');
+                        v.load();
+                    }
+                } catch (_) {}
+            });
             const art = $('#sfLbArt');
             releaseMediaElements(art);
             art.style.background = a.g;
-            const isVid = Boolean(a.img && isVideoUrl(a.img));
+            art.classList.toggle('is-video', isVid);
             art.innerHTML = a.img
                 ? (isVid
                     ? `<video id="sfLbVideo" src="${esc(a.img)}" ${a.poster ? `poster="${esc(a.poster)}"` : ''} controls playsinline loop preload="auto"></video><div class="sf-lb-vid-status" id="sfLbVidStatus">กำลังโหลดวิดีโอ...</div><button type="button" class="sf-lb-unmute-btn" id="sfLbUnmuteBtn" style="display:none">🔇 แตะเปิดเสียง</button>`
@@ -7737,7 +7754,10 @@
             $('#sfLightbox').classList.remove('open');
             const art = $('#sfLbArt');
             releaseMediaElements(art);
-            if (art) art.innerHTML = '';
+            if (art) {
+                art.classList.remove('is-video');
+                art.innerHTML = '';
+            }
             if (window._pendingFullGalRerender && typeof renderBuilder === 'function') {
                 window._pendingFullGalRerender = false;
                 renderBuilder();
