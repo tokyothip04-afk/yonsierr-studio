@@ -1879,41 +1879,6 @@
             background: #7dd3fc;
         }
 
-        .sf-banner-nav {
-            position: absolute;
-            top: 50%;
-            transform: translateY(-50%);
-            z-index: 4;
-            width: 28px;
-            height: 28px;
-            border-radius: 50%;
-            border: 1px solid rgba(255, 255, 255, .85);
-            background: rgba(255, 255, 255, .78);
-            backdrop-filter: blur(4px);
-            -webkit-backdrop-filter: blur(4px);
-            color: var(--ink);
-            font-size: 16px;
-            line-height: 1;
-            display: grid;
-            place-items: center;
-            cursor: pointer;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, .16);
-            transition: transform .15s ease, background .15s ease;
-        }
-
-        .sf-banner-nav:hover {
-            background: #fff;
-            transform: translateY(-50%) scale(1.06);
-        }
-
-        .sf-banner-nav.prev {
-            left: 10px;
-        }
-
-        .sf-banner-nav.next {
-            right: 10px;
-        }
-
         .sf-profile-card {
             background: rgba(255, 255, 255, .95);
             border: 1.5px var(--sf-border-style) var(--sf-accent);
@@ -14164,7 +14129,6 @@
                         <div class="sf-slides" id="sfSlides" style="transform:translateX(-${bSlideIdx * 100}%)">
                             ${renderBanners.map((bn, idx) => `<div class="sf-slide ${getSlideSlotClass(idx, bSlideIdx, renderBanners.length)}" ${(bPreview && bn.linkTarget) ? 'style="cursor:pointer"' : ''} onclick="onClickSfSlide(${idx})"><img src="${esc(bn.img)}" alt="${esc(bn.cap)}" draggable="false" fetchpriority="high" decoding="async"></div>`).join('')}
                         </div>
-                        ${!isSingleBanner ? `<button type="button" class="sf-banner-nav prev" onclick="setSfSlide(bSlideIdx - 1, true)" aria-label="สไลด์ก่อนหน้า">‹</button><button type="button" class="sf-banner-nav next" onclick="setSfSlide(bSlideIdx + 1, true)" aria-label="สไลด์ถัดไป">›</button>` : ''}
                         <div class="sf-banner-dots" id="sfBannerDots">
                             ${h.banners.map((_, i) => `<i class="${i === dotActive ? 'on' : ''}" onclick="setSfSlide(${i}, true)"></i>`).join('')}
                         </div>
