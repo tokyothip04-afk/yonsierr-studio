@@ -8315,6 +8315,7 @@
                 <a class="btn btn-sky btn-xs" href="index.html" target="_blank"><i data-ico="externalLink"></i> หน้าร้านจริง</a>
                 <button type="button" class="btn btn-lime btn-xs" onclick="exportData()"><i data-ico="download"></i> Export JSON</button>
                 <label class="btn btn-sky btn-xs file-label"><i data-ico="upload"></i> Import JSON<input type="file" accept=".json,application/json" onchange="importData(this)"></label>
+                <button type="button" class="btn btn-soft btn-xs" id="mediaCleanupBtn" onclick="scanAndCleanUnusedAssets()"><i data-ico="trash"></i> ล้างรูปไม่ได้ใช้</button>
                 <button type="button" class="btn btn-danger btn-xs" onclick="resetDemo()">↺ รีเซ็ตเดโม</button>
                 <button type="button" class="btn btn-soft btn-xs" id="adminLogoutBtn" style="display:none" onclick="cloudLogout()">ออกจากระบบ</button>
             </div>
@@ -9872,8 +9873,10 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', maxOut: 1200, title: '✂️ ครอปรูปปกประเภทงาน' });
                 if (!file) return;
+                const oldUrl = getServices()[idx]?.coverImg;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1200, 0.92);
                 updateServiceField(idx, { coverImg: url });
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปปกเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
                 else toast(isAsset ? 'อัปโหลดรูปปกเข้า assets/ แล้ว' : 'อัปโหลดรูปปกแฟ้มแล้ว');
             } catch (_) {
@@ -9922,6 +9925,7 @@
             list.splice(idx, 1);
             ensureValidActiveMode();
             persist();
+            if (target.coverImg) queueDeleteUnusedAssets(target.coverImg);
             renderServiceManager();
             refreshCurrentAdminView();
             if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
@@ -9993,41 +9997,177 @@
             return entries;
         }
 
+        async function pushCloudStateNow() {
+            if (!cloudMode || !cloudAuthed) return false;
+            clearTimeout(cloudPushTimer);
+            cloudPushTimer = null;
+            cloudPushPending = true;
+            const hint = $('#saveStateHint');
+            if (hint) hint.textContent = 'กำลังซิงค์...';
+            try {
+                const res = await fetch('/api/state', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ state: STATE })
+                });
+                if (res.status === 401) {
+                    cloudAuthed = false;
+                    $('#adminAuthGate')?.classList.add('open');
+                    toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ค่ะ');
+                    return false;
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json().catch(() => null);
+                if (data && data.updatedAt) {
+                    lastCloudUpdatedAt = data.updatedAt;
+                    idbWriteStateCache('admin', { state: STATE, updatedAt: data.updatedAt });
+                    try { syncChannel?.postMessage({ type: 'state-updated', updatedAt: data.updatedAt }); } catch (_) {}
+                }
+                if (hint) {
+                    hint.textContent = '✓ ซิงค์ขึ้น Cloud แล้ว';
+                    hint.classList.add('saved');
+                }
+                return true;
+            } catch (_) {
+                if (hint) hint.textContent = 'ซิงค์ Cloud ไม่สำเร็จ (เก็บในเครื่องแล้ว)';
+                return false;
+            } finally {
+                cloudPushPending = false;
+            }
+        }
+
         function scheduleCloudPush() {
             if (!cloudMode || !cloudAuthed) return;
             clearTimeout(cloudPushTimer);
             cloudPushPending = true;
             const hint = $('#saveStateHint');
             if (hint) hint.textContent = 'กำลังซิงค์...';
-            cloudPushTimer = setTimeout(async () => {
-                try {
-                    const res = await fetch('/api/state', {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ state: STATE })
-                    });
-                    if (res.status === 401) {
-                        cloudAuthed = false;
-                        $('#adminAuthGate')?.classList.add('open');
-                        return toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่ค่ะ');
+            cloudPushTimer = setTimeout(() => { pushCloudStateNow(); }, 450);
+        }
+
+        function normalizeClientAssetPath(raw) {
+            let s = String(raw || '').trim();
+            if (!s || s.startsWith('data:') || s.startsWith('blob:')) return '';
+            if (/^https?:\/\//i.test(s)) {
+                try { s = new URL(s).pathname; } catch { return ''; }
+            }
+            s = s.split('#')[0].split('?')[0].replace(/^\.\//, '').replace(/^\/+/, '');
+            try { s = decodeURIComponent(s); } catch {}
+            if (!s.startsWith('assets/') || s === 'assets/.gitkeep' || s.includes('..')) return '';
+            return s;
+        }
+
+        function collectClientUsedAssets(val, out = new Set()) {
+            if (!val) return out;
+            if (typeof val === 'string') {
+                const direct = normalizeClientAssetPath(val);
+                if (direct) out.add(direct);
+                if (val.includes('assets/')) {
+                    const matches = val.match(/(?:\.\/|\/)?assets\/[a-zA-Z0-9._~/%-]+/g);
+                    if (matches) {
+                        for (const m of matches) {
+                            const p = normalizeClientAssetPath(m);
+                            if (p) out.add(p);
+                        }
                     }
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    const data = await res.json().catch(() => null);
-                    if (data && data.updatedAt) {
-                        lastCloudUpdatedAt = data.updatedAt;
-                        idbWriteStateCache('admin', { state: STATE, updatedAt: data.updatedAt });
-                        try { syncChannel?.postMessage({ type: 'state-updated', updatedAt: data.updatedAt }); } catch (_) {}
-                    }
-                    if (hint) {
-                        hint.textContent = '✓ ซิงค์ขึ้น Cloud แล้ว';
-                        hint.classList.add('saved');
-                    }
-                } catch (_) {
-                    if (hint) hint.textContent = 'ซิงค์ Cloud ไม่สำเร็จ (เก็บในเครื่องแล้ว)';
-                } finally {
-                    cloudPushPending = false;
                 }
-            }, 450);
+                return out;
+            }
+            if (Array.isArray(val)) {
+                for (const item of val) collectClientUsedAssets(item, out);
+                return out;
+            }
+            if (typeof val === 'object') {
+                for (const k of Object.keys(val)) collectClientUsedAssets(val[k], out);
+            }
+            return out;
+        }
+
+        const pendingMediaDeletes = new Set();
+        let mediaDeleteTimer = null;
+        function queueDeleteUnusedAssets(urls) {
+            if (!cloudMode || !cloudAuthed) return;
+            const arr = Array.isArray(urls) ? urls : [urls];
+            let added = 0;
+            for (const u of arr) {
+                const p = normalizeClientAssetPath(u);
+                if (p) {
+                    pendingMediaDeletes.add(p);
+                    added++;
+                }
+            }
+            if (!added) return;
+            clearTimeout(mediaDeleteTimer);
+            mediaDeleteTimer = setTimeout(async () => {
+                const used = collectClientUsedAssets(STATE);
+                const toDelete = [...pendingMediaDeletes].filter(p => !used.has(p));
+                pendingMediaDeletes.clear();
+                if (!toDelete.length || !cloudMode || !cloudAuthed) return;
+                if (cloudPushPending || cloudPushTimer) {
+                    await pushCloudStateNow();
+                }
+                try {
+                    const res = await fetch('/api/media', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ paths: toDelete })
+                    });
+                    const data = await res.json().catch(() => null);
+                    if (res.ok && data?.ok && Array.isArray(data.deleted) && data.deleted.length) {
+                        toast(`🗑️ ลบไฟล์เก่าที่ไม่ได้ใช้ออกแล้ว ${data.deleted.length} ไฟล์`);
+                    }
+                } catch (_) {}
+            }, 1500);
+        }
+
+        async function scanAndCleanUnusedAssets() {
+            if (!cloudMode || !cloudAuthed) {
+                return toast('กรุณาเข้าสู่ระบบโหมด Cloud ก่อนจึงจะสแกนไฟล์ใน assets/ ได้ค่ะ');
+            }
+            const btn = $('#mediaCleanupBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'กำลังสแกน...'; }
+            try {
+                if (cloudPushPending || cloudPushTimer) {
+                    await pushCloudStateNow();
+                }
+                const scanRes = await fetch('/api/media', { cache: 'no-store' });
+                const scanData = await scanRes.json().catch(() => null);
+                if (!scanRes.ok || !scanData?.ok) {
+                    throw new Error(scanData?.error || `HTTP ${scanRes.status}`);
+                }
+                const localUsed = collectClientUsedAssets(STATE);
+                const unused = (scanData.unused || []).filter(f => !localUsed.has(f.path));
+                if (!unused.length) {
+                    toast(`✓ ไม่มีไฟล์ค้างที่ไม่ได้ใช้งานใน assets/ แล้วค่ะ (ตรวจทั้งหมด ${scanData.totalCount} ไฟล์)`);
+                    return;
+                }
+                const unusedBytes = unused.reduce((s, f) => s + Number(f.size || 0), 0);
+                const previewList = unused.slice(0, 8).map(f => '• ' + f.name + ' (' + fmtBytes(f.size) + ')').join('\n');
+                const moreText = unused.length > 8 ? `\n...และอีก ${unused.length - 8} ไฟล์` : '';
+                if (!confirm(`พบไฟล์ใน assets/ ที่ไม่ได้ใช้งาน ${unused.length} ไฟล์ (${fmtBytes(unusedBytes)}):\n\n${previewList}${moreText}\n\nต้องการลบไฟล์เหล่านี้ออกจาก GitHub ถาวรไหมคะ?`)) {
+                    return;
+                }
+                if (btn) btn.textContent = 'กำลังลบ...';
+                const delRes = await fetch('/api/media', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ paths: unused.map(f => f.path) })
+                });
+                const delData = await delRes.json().catch(() => null);
+                if (!delRes.ok || !delData?.ok) {
+                    throw new Error(delData?.error || `HTTP ${delRes.status}`);
+                }
+                const delCount = Array.isArray(delData.deleted) ? delData.deleted.length : 0;
+                toast(`✓ ลบไฟล์ที่ไม่ได้ใช้แล้ว ${delCount} ไฟล์ (${fmtBytes(unusedBytes)})`);
+            } catch (err) {
+                toast('สแกน/ลบไฟล์ไม่สำเร็จ: ' + (err?.message || 'เกิดข้อผิดพลาด'));
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i data-ico="trash"></i> ล้างรูปไม่ได้ใช้';
+                    if (typeof hydrateIcons === 'function') hydrateIcons(btn);
+                }
+            }
         }
 
         function persist() {
@@ -12524,8 +12664,9 @@
         function deleteBuilderBlock(idx) {
             const arr = getActiveBlockArray();
             if (!arr) return;
-            arr.splice(idx, 1);
+            const [removed] = arr.splice(idx, 1);
             persist();
+            if (removed) queueDeleteUnusedAssets([...collectClientUsedAssets(removed)]);
             renderStorefrontCanvas();
             toast('นำกล่องออกจากหน้านี้ออกแล้ว');
         }
@@ -12536,10 +12677,12 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: 'free', maxOut: 1800, title: '✂️ ครอปรูปในกล่อง' });
                 if (!file) return;
-                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1800, 0.92);
                 const arr = getActiveBlockArray();
+                const oldUrl = arr && arr[idx] ? arr[idx].img : '';
+                const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1800, 0.92);
                 if (arr && arr[idx]) arr[idx].img = url;
                 persist();
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 renderStorefrontCanvas();
                 if (uploadWarning) toast(`⚠ อัปโหลดเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
                 else toast(isAsset ? '📷 อัปโหลดรูปในกล่องเข้า assets/ แล้ว' : '📷 เปลี่ยนรูปในกล่องแล้ว');
@@ -12562,9 +12705,11 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, maxOut: 1000, title: '✂️ ครอปรูปโปรไฟล์' });
                 if (!file) return;
+                const oldUrl = STATE.home.avatar;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.92);
                 STATE.home.avatar = url;
                 persist();
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 renderHeaderMeta();
                 if ($('#profAvatar')) $('#profAvatar').value = url;
                 if (typeof renderProfAvatarPreview === 'function') renderProfAvatarPreview();
@@ -15249,6 +15394,8 @@
                 });
                 toast('เพิ่มผลงานแล้ว');
             } else if (galEditIdx >= 0 && STATE.gallery[galEditIdx]) {
+                const oldItem = STATE.gallery[galEditIdx];
+                const oldUrls = [oldItem.img, oldItem.poster, oldItem.preview].filter(u => u && u !== img && u !== poster && u !== preview);
                 Object.assign(STATE.gallery[galEditIdx], {
                     t: title,
                     d: desc,
@@ -15258,6 +15405,7 @@
                     preview,
                     rating
                 });
+                if (oldUrls.length) queueDeleteUnusedAssets(oldUrls);
                 toast('บันทึกผลงานแล้ว');
             }
             galEditIdx = null;
@@ -15323,9 +15471,10 @@
         function deleteGalItemFromCard(realIdx, ev) {
             if (ev) ev.stopPropagation();
             if (!STATE.gallery[realIdx]) return;
-            STATE.gallery.splice(realIdx, 1);
+            const [removed] = STATE.gallery.splice(realIdx, 1);
             if (galEditIdx === realIdx) galEditIdx = null;
             persist();
+            if (removed) queueDeleteUnusedAssets([removed.img, removed.poster, removed.preview]);
             renderStorefrontCanvas();
             toast('ลบผลงานแล้ว');
         }
@@ -16195,10 +16344,12 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', circle: true, maxOut: 1000, title: '✂️ ครอปรูปโปรไฟล์' });
                 if (!file) return;
+                const oldUrl = STATE.home.avatar;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1000, 0.92);
                 $('#profAvatar').value = url;
                 STATE.home.avatar = url;
                 persist();
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 renderHeaderMeta();
                 renderProfAvatarPreview();
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปโปรไฟล์เข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
@@ -16254,12 +16405,13 @@
                 return;
             }
             if (!confirm('ลบสไลด์แบนเนอร์นี้ไหมคะ?')) return;
-            STATE.home.banners.splice(idx, 1);
+            const [removedBanner] = STATE.home.banners.splice(idx, 1);
             if (typeof bSlideIdx !== 'undefined') {
                 const rb = typeof getRenderBanners === 'function' ? getRenderBanners() : STATE.home.banners;
                 if (!rb.length || bSlideIdx >= rb.length) bSlideIdx = Math.max(0, rb.length - 1);
             }
             persist();
+            if (removedBanner?.img) queueDeleteUnusedAssets(removedBanner.img);
             loadProfileForm();
             if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
             toast('ลบสไลด์แบนเนอร์แล้ว');
@@ -16271,9 +16423,11 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '2:1', maxOut: 2000, title: '✂️ ครอปแบนเนอร์สไลด์' });
                 if (!file) return;
+                const oldUrl = STATE.home.banners[idx]?.img;
                 const { url, preview, isAsset, uploadWarning } = await uploadMediaSmart(file, 2000, 0.92);
                 STATE.home.banners[idx].img = url;
                 persist();
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 loadProfileForm();
                 renderProfBannerPreview(idx, preview || url);
                 if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
@@ -16432,9 +16586,11 @@
             try {
                 const file = await openImageCropModal(rawFile, { aspect: '1:1', maxOut: 1600, title: '✂️ ครอปรูปตัวอย่างสไตล์' });
                 if (!file) return;
+                const oldUrl = STATE.rates[idx]?.img;
                 const { url, isAsset, uploadWarning } = await uploadMediaSmart(file, 1600, 0.92);
                 STATE.rates[idx].img = url;
                 persist();
+                if (oldUrl && oldUrl !== url) queueDeleteUnusedAssets(oldUrl);
                 renderRatesAdmin();
                 if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
                 if (uploadWarning) toast(`⚠ อัปโหลดรูปเข้า assets/ ไม่สำเร็จ (${uploadWarning}) — เก็บในฐานข้อมูลแทนชั่วคราว`);
@@ -17087,7 +17243,12 @@
             };
             if (editingGalId) {
                 const idx = STATE.gallery.findIndex(x => String(x.id) === String(editingGalId));
-                if (idx >= 0) STATE.gallery[idx] = item;
+                if (idx >= 0) {
+                    const oldItem = STATE.gallery[idx];
+                    const oldUrls = [oldItem.img, oldItem.poster, oldItem.preview].filter(u => u && u !== item.img && u !== item.poster && u !== item.preview);
+                    STATE.gallery[idx] = item;
+                    if (oldUrls.length) queueDeleteUnusedAssets(oldUrls);
+                }
             } else STATE.gallery.unshift(item);
             persist();
             resetGalForm();
@@ -17133,8 +17294,10 @@
 
         function deleteGalItem(id) {
             if (!confirm('ลบผลงานชิ้นนี้ไหมคะ?')) return;
+            const removed = STATE.gallery.find(x => String(x.id) === String(id));
             STATE.gallery = STATE.gallery.filter(x => String(x.id) !== String(id));
             persist();
+            if (removed) queueDeleteUnusedAssets([removed.img, removed.poster, removed.preview]);
             renderGalleryAdmin();
             if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
             toast('ลบผลงานแล้ว');
