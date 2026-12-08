@@ -1475,6 +1475,20 @@
             border-color: #9ee2ff;
             color: #0284c7;
         }
+        .sf-c-ico {
+            width: 15px;
+            height: 15px;
+            display: inline-block;
+            vertical-align: -2.5px;
+            flex-shrink: 0;
+        }
+        .sf-c-ico-wrap {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            flex-shrink: 0;
+        }
         .sf-foot {
             text-align: center;
             font-family: 'Comfortaa', 'Mali', sans-serif;
@@ -6046,6 +6060,35 @@
             return STATE.minimalLinks;
         }
 
+        const CONTACT_ICON_PRESETS = [
+            { key: 'x', label: 'X', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>' },
+            { key: 'facebook', label: 'Facebook', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12.06C22 6.504 17.523 2 12 2S2 6.504 2 12.06C2 17.08 5.657 21.24 10.438 22v-7.03H7.898v-2.91h2.54V9.845c0-2.522 1.492-3.915 3.777-3.915 1.094 0 2.238.197 2.238.197v2.476h-1.26c-1.243 0-1.63.775-1.63 1.57v1.887h2.773l-.443 2.91h-2.33V22C18.343 21.24 22 17.08 22 12.06z"/></svg>' },
+            { key: 'instagram', label: 'Instagram', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>' },
+            { key: 'line', label: 'LINE', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.477 3 2 6.582 2 11c0 3.96 3.55 7.27 8.35 7.91.325.07.768.215.88.493.1.252.065.647.032.9l-.142.852c-.043.252-.2.987.865.538 1.064-.45 5.744-3.383 7.836-5.792C21.27 14.32 22 12.74 22 11c0-4.418-4.477-8-10-8zm-4.2 10.5H6.1a.6.6 0 0 1-.6-.6V9.1a.6.6 0 0 1 1.2 0v3.2h1.1a.6.6 0 0 1 0 1.2zm2.2-.6a.6.6 0 0 1-1.2 0V9.1a.6.6 0 0 1 1.2 0v3.8zm4.4 0a.6.6 0 0 1-1.08.36l-1.92-2.54v2.18a.6.6 0 0 1-1.2 0V9.1a.6.6 0 0 1 1.08-.36l1.92 2.54V9.1a.6.6 0 0 1 1.2 0v3.8zm3.7-2.6a.6.6 0 0 1 0 1.2h-1.5v.8h1.5a.6.6 0 0 1 0 1.2h-2.1a.6.6 0 0 1-.6-.6V9.1a.6.6 0 0 1 .6-.6h2.1a.6.6 0 0 1 0 1.2h-1.5v.6h1.5z"/></svg>' },
+            { key: 'discord', label: 'Discord', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.01.06.02.09.01 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02zM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12z"/></svg>' },
+            { key: 'tiktok', label: 'TikTok', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07z"/></svg>' },
+            { key: 'youtube', label: 'YouTube', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.94C17.93 4.8 12 4.8 12 4.8s-5.93 0-7.64.45a2.75 2.75 0 0 0-1.94 1.94C2 8.9 2 12 2 12s0 3.1.42 4.81a2.75 2.75 0 0 0 1.94 1.94c1.71.45 7.64.45 7.64.45s5.93 0 7.64-.45a2.75 2.75 0 0 0 1.94-1.94C22 15.1 22 12 22 12s0-3.1-.42-4.81zM10 15.1V8.9L15.4 12 10 15.1z"/></svg>' },
+            { key: 'mail', label: 'Email', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></svg>' },
+            { key: 'messenger', label: 'Messenger', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.145 2 11.258c0 2.91 1.452 5.504 3.724 7.201V22l3.411-1.872c.91.252 1.874.388 2.865.388 5.523 0 10-4.145 10-9.258S17.523 2 12 2zm1.002 12.467l-2.548-2.717-4.97 2.717 5.468-5.803 2.61 2.717 4.908-2.717-5.468 5.803z"/></svg>' },
+            { key: 'threads', label: 'Threads', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>' },
+            { key: 'bluesky', label: 'Bluesky', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364-4.173.62-7.826 2.13-2.999 7.51 5.302 5.485 7.274-1.176 7.992-4.56.718 3.384 2.177 9.811 7.992 4.56 4.557-4.56 1.253-6.89-2.999-7.51 2.67.296 5.568-.628 6.383-3.364.246-.828.624-5.79.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8z"/></svg>' },
+            { key: 'pixiv', label: 'Pixiv', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.935 19.373H3.5V4.415h6.16c3.797 0 6.533 2.094 6.533 5.293 0 3.24-2.736 5.344-6.533 5.344H6.968v4.321H4.935zm2.033-6.113h2.463c2.42 0 4.042-1.264 4.042-3.552 0-2.256-1.622-3.499-4.042-3.499H6.968v7.051zM19.5 19.373a1.65 1.65 0 1 1 0-3.3 1.65 1.65 0 0 1 0 3.3z"/></svg>' },
+            { key: 'shop', label: 'Shop', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>' },
+            { key: 'globe', label: 'Web', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>' },
+            { key: 'phone', label: 'Phone', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.86 19.86 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.86 19.86 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>' },
+            { key: 'chat', label: 'Chat', svg: '<svg class="sf-c-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' }
+        ];
+
+        function renderContactIcon(iconVal) {
+            const raw = String(iconVal || '').trim();
+            if (raw.startsWith('svg:')) {
+                const key = raw.slice(4);
+                const found = CONTACT_ICON_PRESETS.find(p => p.key === key);
+                if (found) return `<span class="sf-c-ico-wrap">${found.svg}</span>`;
+            }
+            return esc(raw || '✦');
+        }
+
         function safeContactUrl(u) {
             const s = String(u || '').trim();
             return /^(https?:\/\/|mailto:)/i.test(s) ? s : '';
@@ -6070,7 +6113,7 @@
             const contacts = (STATE.home && Array.isArray(STATE.home.contacts)) ? STATE.home.contacts : [];
             drw.innerHTML = `<div class="sf-drawer-inner">${contacts.length ? contacts.map(c => {
                 const href = safeContactUrl(c.url);
-                const inner = `${esc(c.icon || '✦')} <b>${esc(c.label)}:</b> ${esc(c.val)}`;
+                const inner = `${renderContactIcon(c.icon)} <b>${esc(c.label)}:</b> ${esc(c.val)}`;
                 return href
                     ? `<a class="sf-drawer-item" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
                     : `<button type="button" class="sf-drawer-item" onclick="copyContactVal('${esc(c.val || '')}')">${inner}</button>`;
@@ -6421,8 +6464,8 @@
                         ${contactList.map(c => {
                 const href = safeContactUrl(c.url);
                 return href
-                    ? `<a class="sf-foot-c-chip" href="${esc(href)}" target="_blank" rel="noopener noreferrer"><span>${esc(c.icon || '✦')}</span><span>${esc(c.val || c.label)}</span></a>`
-                    : `<button type="button" class="sf-foot-c-chip" onclick="copyContactVal('${esc(c.val || '')}')"><span>${esc(c.icon || '✦')}</span><span>${esc(c.val || c.label)}</span></button>`;
+                    ? `<a class="sf-foot-c-chip" href="${esc(href)}" target="_blank" rel="noopener noreferrer"><span class="sf-c-ico-wrap">${renderContactIcon(c.icon)}</span><span>${esc(c.val || c.label)}</span></a>`
+                    : `<button type="button" class="sf-foot-c-chip" onclick="copyContactVal('${esc(c.val || '')}')"><span class="sf-c-ico-wrap">${renderContactIcon(c.icon)}</span><span>${esc(c.val || c.label)}</span></button>`;
             }).join('')}
                     </div>
                 </div>`;
@@ -6581,7 +6624,7 @@
                         </div>
                         ${!isWideProf ? noteHtml : ''}
                         ${(h.contacts && h.contacts.length) ? `<div class="sf-prof-socials">
-                            ${h.contacts.map(c => `<button type="button" class="sf-soc-pill" onclick="toggleSfDrawer()" title="${esc(c.label)}" aria-label="${esc(c.label)}">${esc(c.icon || '✦')}</button>`).join('')}
+                            ${h.contacts.map(c => `<button type="button" class="sf-soc-pill" onclick="toggleSfDrawer()" title="${esc(c.label)}" aria-label="${esc(c.label)}">${renderContactIcon(c.icon)}</button>`).join('')}
                         </div>` : ''}
                         ${h.showFlowerDiv !== false ? `<div class="sf-pixdiv">✿ ☘ ✿ ☘ ✿</div>` : ''}
                     </div>`;
