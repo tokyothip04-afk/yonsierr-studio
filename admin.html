@@ -10464,6 +10464,7 @@
         }
 
         const localAssetPreviewCache = new Map();
+        const bustedAssetQuery = new Map();
         function normalizeAssetPath(url) {
             const s = String(url || '').trim();
             if (!s || /^data:|^blob:/i.test(s)) return '';
@@ -10493,14 +10494,23 @@
                 return;
             }
             const tries = Number(el.dataset.assetRetry || 0);
-            if (tries < 2 && !el.dataset.assetRetryPending) {
+            if (tries === 0) {
+                el.dataset.assetRetry = '1';
+                const q = bustedAssetQuery.get(p) || String(Date.now());
+                bustedAssetQuery.set(p, q);
+                el.src = `${p}?r=${q}`;
+                return;
+            }
+            if (tries < 3 && !el.dataset.assetRetryPending) {
                 el.dataset.assetRetryPending = '1';
                 setTimeout(() => {
                     if (!el.isConnected) return;
                     delete el.dataset.assetRetryPending;
                     el.dataset.assetRetry = String(tries + 1);
-                    el.src = `${p}?r=${Date.now()}`;
-                }, tries === 0 ? 4500 : 10000);
+                    const q = String(Date.now());
+                    bustedAssetQuery.set(p, q);
+                    el.src = `${p}?r=${q}`;
+                }, tries === 1 ? 3500 : 8000);
             }
         }, true);
 

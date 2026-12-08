@@ -87,13 +87,31 @@ export async function onRequest({ request, env, next, waitUntil }) {
   const extMatch = /\.([a-z0-9]+)$/i.exec(url.pathname);
   const ext = extMatch ? extMatch[1].toLowerCase() : '';
   const mime = VIDEO_MIME[ext];
-  if (!mime || !env.ASSETS) {
+  if (!env.ASSETS) {
     return next();
+  }
+  if (!mime) {
+    const assetRes = await env.ASSETS.fetch(request);
+    const ct = String(assetRes.headers.get('Content-Type') || '').toLowerCase();
+    if (!assetRes.ok || ct.includes('text/html')) {
+      return new Response('Asset not found', {
+        status: 404,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    const headers = new Headers(assetRes.headers);
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    return new Response(assetRes.body, { status: assetRes.status, headers });
   }
 
   const assetRes = await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET' }));
-  if (!assetRes.ok || !assetRes.body) {
-    return assetRes;
+  const vidCt = String(assetRes.headers.get('Content-Type') || '').toLowerCase();
+  if (!assetRes.ok || !assetRes.body || vidCt.includes('text/html')) {
+    return new Response('Asset not found', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
   }
 
   let total = Number(assetRes.headers.get('Content-Length') || 0) || SIZE_CACHE.get(url.pathname) || 0;
