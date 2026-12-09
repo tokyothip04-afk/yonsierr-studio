@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-site-verification" content="2R9sr53E-fiSGY58p_H0CJSePcw-OBpihu7e8wS8vWc" />
     <title>yonsierr.studio / admin</title>
     <link rel="icon" href="data:,">
 
@@ -17553,18 +17554,45 @@
                 const rowsCnt = Math.ceil(shown.length / cols);
                 const gap = 16;
                 if (isList) {
-                    const maxRowsAny = Math.max(2, ...shown.map(st => Math.min(4, (st.rows || []).length || 1)));
-                    const hasAnyExtra = shown.some(st => (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra'));
-                    const itemH = Math.max(showDesc ? 156 : 134, (hasAnyExtra ? 38 : 16) + maxRowsAny * 32 + 24);
-                    neededBodyH = rowsCnt * itemH + Math.max(0, rowsCnt - 1) * gap;
-                    multiSpec = { isList: true, shown, cols, rowsCnt, gap, cardW: innerW, cardH: itemH };
+                    const itemSpecs = shown.map((st, si) => {
+                        ensureRateTable(st, svc.scaleLabel || 'สเกล');
+                        const stAddons = (showAddons && st.showAddons !== false) ? getRateAddons(st, svc.id) : [];
+                        const rowCnt = st.priceMode === 'single' ? 1 : Math.min(ratio === 'auto' ? 12 : 4, (st.rows || []).length || 1);
+                        const hasEx = (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra');
+                        const mainH = Math.max(showDesc ? 150 : 128, (hasEx ? 38 : 16) + rowCnt * 30 + 22);
+                        let addonLines = [];
+                        let addonH = 0;
+                        if (stAddons.length) {
+                            const adText = stAddons.map(ad => `• ${ad.name} (${ad.price})`).join('   ');
+                            ctx.font = '600 16px "Mali",sans-serif';
+                            addonLines = rcmWrapLines(ctx, adText, innerW - 180, ratio === 'auto' ? 6 : 2);
+                            if (addonLines.length) addonH = 20 + addonLines.length * 24;
+                        }
+                        return { mainH, addonLines, addonH, totalH: mainH + (addonH ? addonH + 10 : 0) };
+                    });
+                    neededBodyH = itemSpecs.reduce((s, x) => s + x.totalH, 0) + Math.max(0, rowsCnt - 1) * gap;
+                    multiSpec = { isList: true, shown, cols, rowsCnt, gap, cardW: innerW, itemSpecs };
                 } else {
                     const cardW = (innerW - gap * (cols - 1)) / cols;
-                    const maxScalesAny = Math.max(2, ...shown.map(st => Math.min(4, (st.rows || []).length || 1)));
-                    const hasAnyExtra = shown.some(st => (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra'));
-                    const autoCardH = 18 + 104 + (showDesc ? 30 : 12) + (hasAnyExtra ? 24 : 0) + maxScalesAny * 36 + 22;
-                    neededBodyH = rowsCnt * autoCardH + Math.max(0, rowsCnt - 1) * gap;
-                    multiSpec = { isList: false, shown, cols, rowsCnt, gap, cardW, cardH: autoCardH };
+                    const cardSpecs = shown.map(st => {
+                        ensureRateTable(st, svc.scaleLabel || 'สเกล');
+                        const stAddons = (showAddons && st.showAddons !== false) ? getRateAddons(st, svc.id) : [];
+                        const hasEx = (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra');
+                        const scaleCnt = st.priceMode === 'single' ? 0 : Math.min(ratio === 'auto' ? 10 : 4, (st.rows || []).length || 1);
+                        const priceAreaH = st.priceMode === 'single' ? 68 : ((hasEx ? 22 : 0) + scaleCnt * 36);
+                        const shownAddons = stAddons.slice(0, ratio === 'auto' ? stAddons.length : 4);
+                        const addonBoxH = shownAddons.length ? (34 + shownAddons.length * 26 + 10) : 0;
+                        const topH = 18 + 104 + (showDesc ? 26 : 10);
+                        const totalH = topH + priceAreaH + (addonBoxH ? 12 + addonBoxH : 0) + 18;
+                        return { stAddons: shownAddons, addonBoxH, totalH };
+                    });
+                    const rowHeights = [];
+                    for (let rIdx = 0; rIdx < rowsCnt; rIdx++) {
+                        const slice = cardSpecs.slice(rIdx * cols, (rIdx + 1) * cols);
+                        rowHeights.push(Math.max(...slice.map(x => x.totalH)));
+                    }
+                    neededBodyH = rowHeights.reduce((s, h) => s + h, 0) + Math.max(0, rowsCnt - 1) * gap;
+                    multiSpec = { isList: false, shown, cols, rowsCnt, gap, cardW, cardSpecs, rowHeights };
                 }
             }
 
@@ -17857,15 +17885,22 @@
                 }
             } else if (multiSpec) {
                 const { isList, shown, cols, rowsCnt, gap, cardW } = multiSpec;
-                const cardH = ratio === 'auto'
-                    ? multiSpec.cardH
-                    : Math.min(isList ? 210 : 460, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt);
+                let rowStartY = curY;
 
                 shown.forEach((r, idx) => {
                     const c = idx % cols;
                     const row = Math.floor(idx / cols);
+                    if (c === 0 && row > 0) {
+                        const prevRowH = isList
+                            ? (ratio === 'auto' ? multiSpec.itemSpecs[row - 1].totalH : Math.min(220, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt))
+                            : (ratio === 'auto' ? multiSpec.rowHeights[row - 1] : Math.min(480, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt));
+                        rowStartY += prevRowH + gap;
+                    }
                     const cx = pad + c * (cardW + gap);
-                    const cy = curY + row * (cardH + gap);
+                    const cy = rowStartY;
+                    const cardH = isList
+                        ? (ratio === 'auto' ? multiSpec.itemSpecs[idx].totalH : Math.min(220, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt))
+                        : (ratio === 'auto' ? multiSpec.rowHeights[row] : Math.min(480, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt));
                     const rImg = styleImgs[idx];
                     ensureRateTable(r, svc.scaleLabel || 'สเกล');
 
@@ -17878,10 +17913,12 @@
                     const shortTxt = showDesc ? String(r.descShort || (!badgeTxt ? '' : '') || '').trim() : '';
 
                     if (isList) {
+                        const spec = multiSpec.itemSpecs[idx];
+                        const mainH = ratio === 'auto' ? spec.mainH : (cardH - (spec.addonH ? spec.addonH + 8 : 0));
                         // 1-column horizontal row: [Image] [Title + Badge + Short Desc] [Price]
                         const sx = cx + 20;
-                        const tSize = rImg ? Math.min(cardH - 32, 114) : 0;
-                        const ty = cy + (cardH - tSize) / 2;
+                        const tSize = rImg ? Math.min(mainH - 28, 112) : 0;
+                        const ty = cy + (mainH - tSize) / 2;
                         if (rImg) {
                             rcmDrawCoverImg(ctx, rImg, sx, ty, tSize, tSize, 18);
                             ctx.lineWidth = 2; ctx.strokeStyle = pal.border;
@@ -17932,8 +17969,8 @@
 
                         // Right price summary box
                         const rx = cx + cardW - 20 - rightColW;
-                        const ry = cy + 18;
-                        const rh = cardH - 36;
+                        const ry = cy + 16;
+                        const rh = mainH - 32;
                         ctx.fillStyle = pal.soft;
                         rcmRoundRect(ctx, rx, ry, rightColW, rh, 18);
                         ctx.fill();
@@ -17949,7 +17986,7 @@
                                 rcmAutoFitText(ctx, r.singleNote, rx + rightColW / 2, ry + rh / 2 + 18, rightColW - 24, 700, 16, 13);
                             }
                         } else {
-                            const rList = (r.rows || []).slice(0, 4);
+                            const rList = (r.rows || []).slice(0, ratio === 'auto' ? 12 : 4);
                             const headOff = hasExtraCol ? 22 : 0;
                             const stepH = Math.min(30, Math.floor((rh - 12 - headOff) / Math.max(1, rList.length)));
                             const startY = ry + headOff + (rh - headOff - rList.length * stepH) / 2;
@@ -17980,12 +18017,32 @@
                                 }
                             });
                         }
+
+                        // Bottom Add-ons strip in 1-col list card
+                        if (spec.addonH && spec.addonLines.length) {
+                            const ay = cy + mainH - 4;
+                            const ah = spec.addonH;
+                            ctx.fillStyle = pal.soft;
+                            rcmRoundRect(ctx, sx, ay, cardW - 40, ah, 14);
+                            ctx.fill();
+                            ctx.textBaseline = 'top';
+                            ctx.fillStyle = pal.title;
+                            ctx.font = '800 16px "Mali",sans-serif';
+                            ctx.textAlign = 'left';
+                            ctx.fillText('✦ Add-ons:', sx + 14, ay + 10);
+                            ctx.fillStyle = pal.ink;
+                            ctx.font = '600 16px "Mali",sans-serif';
+                            spec.addonLines.forEach((ln, li) => {
+                                ctx.fillText(ln, sx + 124, ay + 10 + li * 24, cardW - 178);
+                            });
+                        }
                     } else {
                         // 2-column grid mode
+                        const gSpec = multiSpec.cardSpecs[idx];
                         let sy = cy + 18;
                         const sx = cx + 20;
                         const sw = cardW - 40;
-                        const tSize = rImg ? Math.min(104, Math.round(cardH * 0.34)) : 0;
+                        const tSize = rImg ? 104 : 0;
 
                         if (rImg) {
                             rcmDrawCoverImg(ctx, rImg, sx, sy, tSize, tSize, 16);
@@ -18019,7 +18076,8 @@
                         }
 
                         sy += Math.max(tSize, subY - sy) + 12;
-                        const remH = cy + cardH - 16 - sy;
+                        const addonReserve = gSpec.addonBoxH ? (gSpec.addonBoxH + 12) : 0;
+                        const remH = cy + cardH - 16 - sy - addonReserve;
 
                         if (r.priceMode === 'single') {
                             const pNum = parseRateNumber(r.singlePrice);
@@ -18031,10 +18089,11 @@
                             ctx.fillStyle = pal.priceInk;
                             ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
                             rcmAutoFitText(ctx, pTxt + (r.singleNote ? ' ' + r.singleNote : ''), sx + 16, sy + boxH / 2, sw - 32, 800, 26, 17, '"Comfortaa","Mali",sans-serif');
+                            sy += boxH;
                         } else {
                             const gridExIdx = (r.colTypes || []).map((t, ci) => (ci > 0 && t === 'extra') ? ci : -1).filter(ci => ci > 0);
                             const gridHasEx = gridExIdx.length > 0;
-                            let rowStartY = sy;
+                            let rStartY = sy;
                             if (gridHasEx && remH >= 84) {
                                 const exHdr = '+' + String(r.columns[gridExIdx[0]] || 'เพิ่ม').replace(/^\+/, '');
                                 ctx.textBaseline = 'middle';
@@ -18042,15 +18101,16 @@
                                 ctx.textAlign = 'right';
                                 rcmAutoFitText(ctx, 'ราคา', sx + sw - 92, sy + 9, 68, 700, 12, 10);
                                 rcmAutoFitText(ctx, exHdr, sx + sw - 12, sy + 9, 76, 700, 12, 10);
-                                rowStartY += 22;
+                                rStartY += 22;
                             }
-                            const maxScales = Math.max(2, Math.min(4, Math.floor((cy + cardH - 16 - rowStartY) / 36)));
-                            (r.rows || []).slice(0, maxScales).forEach((tRow, ri) => {
+                            const maxScales = Math.max(2, Math.min(ratio === 'auto' ? 10 : 4, Math.floor((cy + cardH - 16 - addonReserve - rStartY) / 36)));
+                            const shownScales = (r.rows || []).slice(0, maxScales);
+                            shownScales.forEach((tRow, ri) => {
                                 const pCols = getRowPriceCols(r, ri);
                                 const exCols = getRowExtraCols(r, ri);
                                 const pStr = pCols.length ? fmt(pCols[0].price) : '-';
                                 const exStr = exCols.length ? `+${fmt(exCols[0].price)}` : '';
-                                const ry = rowStartY + ri * 36;
+                                const ry = rStartY + ri * 36;
                                 ctx.fillStyle = ri % 2 === 0 ? pal.soft : '#ffffff';
                                 rcmRoundRect(ctx, sx, ry, sw, 32, 10);
                                 ctx.fill();
@@ -18065,6 +18125,31 @@
                                     ctx.fillStyle = pal.title;
                                     rcmAutoFitText(ctx, exStr || '-', sx + sw - 12, ry + 16, 74, 700, 15, 12, '"Comfortaa","Mali",sans-serif');
                                 }
+                            });
+                            sy = rStartY + shownScales.length * 36;
+                        }
+
+                        // Add-ons section inside 2-col grid card
+                        if (gSpec.stAddons.length && cy + cardH - 16 - (sy + 10) >= 48) {
+                            const ay = sy + 10;
+                            const ah = cy + cardH - 16 - ay;
+                            ctx.fillStyle = pal.soft;
+                            rcmRoundRect(ctx, sx, ay, sw, ah, 14);
+                            ctx.fill();
+                            ctx.textBaseline = 'top';
+                            ctx.fillStyle = pal.title;
+                            ctx.font = '800 15px "Mali",sans-serif';
+                            ctx.textAlign = 'left';
+                            ctx.fillText('✦ Add-ons', sx + 12, ay + 9);
+                            const maxAd = Math.min(gSpec.stAddons.length, Math.max(1, Math.floor((ah - 36) / 26)));
+                            gSpec.stAddons.slice(0, maxAd).forEach((ad, ai) => {
+                                const adY = ay + 34 + ai * 26;
+                                ctx.fillStyle = pal.ink;
+                                ctx.textAlign = 'left';
+                                rcmAutoFitText(ctx, '• ' + ad.name, sx + 12, adY, sw - 110, 600, 14, 11);
+                                ctx.fillStyle = pal.title;
+                                ctx.textAlign = 'right';
+                                rcmAutoFitText(ctx, String(ad.price || ''), sx + sw - 12, adY, 92, 800, 14, 11, '"Comfortaa","Mali",sans-serif');
                             });
                         }
                     }
