@@ -9177,6 +9177,61 @@
         </div>
     </div>
 
+    <!-- COMMISSION RATE CARD IMAGE MAKER MODAL -->
+    <div class="wp-backdrop" id="rateCardMakerModal" style="z-index:950" onclick="closeRateCardMaker()">
+        <div class="wp-modal" style="max-width:680px;max-height:92vh" onclick="event.stopPropagation()">
+            <div class="wp-head">
+                <h3>🖼️ ทำการ์ดรูปภาพเรทราคา (PNG)</h3>
+                <button type="button" class="vb-ico" onclick="closeRateCardMaker()">✕</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding:2px">
+                <div class="form-grid" style="gap:8px">
+                    <div class="field">
+                        <label>ประเภทบริการ</label>
+                        <select class="sel" id="rcmServiceSel" onchange="onRcmServiceChange()"></select>
+                    </div>
+                    <div class="field">
+                        <label>สไตล์ที่จะแสดง</label>
+                        <select class="sel" id="rcmStyleSel" onchange="renderRateCardCanvas()"></select>
+                    </div>
+                    <div class="field">
+                        <label>สัดส่วนรูป</label>
+                        <select class="sel" id="rcmRatioSel" onchange="renderRateCardCanvas()">
+                            <option value="3:4">3:4 แนวตั้ง (แนะนำ · 1080×1440)</option>
+                            <option value="1:1">1:1 จัตุรัส (1080×1080)</option>
+                            <option value="16:9">16:9 แนวนอน (1440×810)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>ธีมสีการ์ด</label>
+                        <select class="sel" id="rcmThemeSel" onchange="renderRateCardCanvas()">
+                            <option value="auto">ตามธีมร้านปัจจุบัน</option>
+                            <option value="lemon">🍋 Lemon Lime</option>
+                            <option value="sky">☁️ Sky Pastel</option>
+                            <option value="blossom">🌸 Blossom Pink</option>
+                            <option value="matcha">🍵 Matcha Mint</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--ink)">
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="rcmShowImg" checked onchange="renderRateCardCanvas()" style="accent-color:var(--lime-deep)"> รูปตัวอย่าง</label>
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="rcmShowAddons" checked onchange="renderRateCardCanvas()" style="accent-color:var(--lime-deep)"> Add-ons</label>
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="rcmShowContacts" checked onchange="renderRateCardCanvas()" style="accent-color:var(--lime-deep)"> ช่องทางติดต่อ</label>
+                    <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="rcmShowStatus" checked onchange="renderRateCardCanvas()" style="accent-color:var(--lime-deep)"> ป้ายสถานะ</label>
+                </div>
+                <input class="inp" id="rcmNoteInp" placeholder="ข้อความเสริมด้านบน (ไม่บังคับ เช่น คิวว่าง 3 คิว · มัดจำ 50%)" oninput="renderRateCardCanvas()">
+                <div style="background:#f1f5f9;border:1.5px solid var(--line);border-radius:14px;padding:10px;display:flex;justify-content:center;align-items:center;min-height:220px;max-height:46vh;overflow:auto">
+                    <canvas id="rcmCanvas" style="max-width:100%;max-height:42vh;height:auto;border-radius:10px;box-shadow:0 6px 20px rgba(15,23,42,.12)"></canvas>
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+                    <button type="button" class="btn btn-soft btn-sm" onclick="closeRateCardMaker()">ปิด</button>
+                    <button type="button" class="btn btn-sky btn-sm" id="rcmShareBtn" style="display:none" onclick="shareRateCardPng()">📤 แชร์ / บันทึกลงเครื่อง</button>
+                    <button type="button" class="btn btn-lime btn-sm" onclick="downloadRateCardPng()">📥 ดาวน์โหลดรูป PNG</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- FULL-SCREEN STOREFRONT SIMULATOR OVERLAY -->
     <div class="sim-overlay sim-theme-lemon" id="simOverlay">
         <div class="sim-edit-bar">
@@ -15123,6 +15178,7 @@
                         <span>จัดเรทราคา &amp; ตารางได้อิสระจากหน้านี้ (ลากปุ่มสไตล์เพื่อจัดลำดับได้)</span>
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <button type="button" class="vb-ico on" onclick="openWidgetPicker()">${uiIco('plus')} เพิ่มกล่อง</button>
+                            <button type="button" class="vb-ico" onclick="openRateCardMaker(bMode)">🖼️ ทำการ์ดโพสต์</button>
                             <button type="button" class="vb-ico" onclick="openServiceManager()">${uiIco('settings')} ประเภทงาน</button>
                             <button type="button" class="vb-ico data-link" onclick="jumpToDataView('rates')">${uiIco('edit')} แก้ข้อมูล</button>
                         </div>
@@ -17095,7 +17151,10 @@
             const infoNote = `
                 <div class="admin-info-note">
                     <span>ตารางราคาเชื่อมต่อกับหน้าร้านและเครื่องคิดเลขโดยตรง (สูงสุด 5 คอลัมน์)</span>
-                    <button type="button" class="btn btn-soft btn-xs" onclick="openSimulator('rates')">${uiIco('palette')} เปิดหน้าจำลอง</button>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-lime btn-xs" onclick="openRateCardMaker(currentRateTab)">🖼️ ทำการ์ดเรทราคา</button>
+                        <button type="button" class="btn btn-soft btn-xs" onclick="openSimulator('rates')">${uiIco('palette')} เปิดหน้าจำลอง</button>
+                    </div>
                 </div>`;
             $('#ratesEditorWrap').innerHTML = infoNote + (items.length ? items.map(({ r, idx }, itemPos) => {
                 ensureRateTable(r, scaleLbl);
@@ -17240,6 +17299,568 @@
                     })()}
                 </div>`;
             }).join('') : '<div class="admin-empty" style="margin-bottom:12px">ยังไม่มีสไตล์งานในหมวดนี้</div>');
+        }
+
+        /* ================= COMMISSION RATE CARD IMAGE MAKER ================= */
+        const RCM_PALETTES = {
+            lemon: { bg: '#f4fbea', grid: 'rgba(140,198,63,.18)', card: '#ffffff', border: '#bae6fd', soft: '#ebf9ff', accent: '#edffb8', accentD: '#9ad44b', title: '#2f6b57', ink: '#34505f', softInk: '#64748b', priceBg: '#edffb8', priceInk: '#2b5016' },
+            sky: { bg: '#ecf5ff', grid: 'rgba(95,166,214,.18)', card: '#ffffff', border: '#8dc5f0', soft: '#e3f2ff', accent: '#dbeafe', accentD: '#5fa6d6', title: '#1e4e79', ink: '#334155', softInk: '#64748b', priceBg: '#e0f2fe', priceInk: '#0369a1' },
+            blossom: { bg: '#fff1f5', grid: 'rgba(240,167,187,.20)', card: '#ffffff', border: '#f0a7bb', soft: '#fff0f5', accent: '#ffe4ed', accentD: '#e58ca8', title: '#8c2f4d', ink: '#4a3340', softInk: '#7c6270', priceBg: '#ffe4ed', priceInk: '#8c2f4d' },
+            matcha: { bg: '#f0f8ea', grid: 'rgba(109,163,92,.18)', card: '#ffffff', border: '#9fd18a', soft: '#eef8e6', accent: '#dcfce7', accentD: '#6da35c', title: '#2d5a36', ink: '#344e3c', softInk: '#5c7563', priceBg: '#e7f5dc', priceInk: '#166534' }
+        };
+
+        function loadRcmImage(src) {
+            return new Promise(resolve => {
+                const s = String(src || '').trim();
+                if (!s) return resolve(null);
+                const img = new Image();
+                if (!s.startsWith('data:') && !s.startsWith('blob:')) {
+                    try {
+                        const u = new URL(s, location.href);
+                        if (u.origin !== location.origin) img.crossOrigin = 'anonymous';
+                    } catch (_) {}
+                }
+                const timer = setTimeout(() => resolve(null), 5000);
+                img.onload = () => { clearTimeout(timer); resolve(img); };
+                img.onerror = () => { clearTimeout(timer); resolve(null); };
+                img.src = s;
+            });
+        }
+
+        function rcmRoundRect(ctx, x, y, w, h, r) {
+            const rad = Math.min(r, w / 2, h / 2);
+            ctx.beginPath();
+            ctx.moveTo(x + rad, y);
+            ctx.arcTo(x + w, y, x + w, y + h, rad);
+            ctx.arcTo(x + w, y + h, x, y + h, rad);
+            ctx.arcTo(x, y + h, x, y, rad);
+            ctx.arcTo(x, y, x + w, y, rad);
+            ctx.closePath();
+        }
+
+        function rcmDrawCoverImg(ctx, img, x, y, w, h, r) {
+            ctx.save();
+            rcmRoundRect(ctx, x, y, w, h, r);
+            ctx.clip();
+            const iw = img.naturalWidth || img.width || 1;
+            const ih = img.naturalHeight || img.height || 1;
+            const scale = Math.max(w / iw, h / ih);
+            const dw = iw * scale;
+            const dh = ih * scale;
+            ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+            ctx.restore();
+        }
+
+        function rcmWrapLines(ctx, text, maxW, maxLines = 3) {
+            const raw = String(text || '').trim();
+            if (!raw) return [];
+            const words = raw.split(/\s+/);
+            const lines = [];
+            let cur = '';
+            for (const w of words) {
+                const test = cur ? cur + ' ' + w : w;
+                if (ctx.measureText(test).width <= maxW) {
+                    cur = test;
+                } else {
+                    if (cur) lines.push(cur);
+                    if (ctx.measureText(w).width > maxW) {
+                        let chunk = '';
+                        for (const ch of w) {
+                            if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+                                lines.push(chunk);
+                                chunk = ch;
+                            } else chunk += ch;
+                        }
+                        cur = chunk;
+                    } else {
+                        cur = w;
+                    }
+                }
+                if (lines.length >= maxLines) break;
+            }
+            if (cur && lines.length < maxLines) lines.push(cur);
+            return lines.slice(0, maxLines);
+        }
+
+        function openRateCardMaker(svcId) {
+            const modal = $('#rateCardMakerModal');
+            if (!modal) return;
+            const svcs = getServices();
+            const svcSel = $('#rcmServiceSel');
+            if (svcSel) {
+                svcSel.innerHTML = svcs.map(s => `<option value="${esc(s.id)}">${esc((s.icon ? s.icon + ' ' : '') + s.name)}</option>`).join('');
+                if (svcId && svcs.some(s => s.id === svcId)) svcSel.value = svcId;
+            }
+            onRcmServiceChange(false);
+            const shareBtn = $('#rcmShareBtn');
+            if (shareBtn) {
+                shareBtn.style.display = (typeof navigator !== 'undefined' && typeof navigator.share === 'function') ? 'inline-flex' : 'none';
+            }
+            modal.classList.add('open');
+            renderRateCardCanvas();
+        }
+
+        function closeRateCardMaker() {
+            $('#rateCardMakerModal')?.classList.remove('open');
+        }
+
+        function onRcmServiceChange(rerender = true) {
+            const svcId = $('#rcmServiceSel')?.value || getServices()[0]?.id;
+            const styleSel = $('#rcmStyleSel');
+            if (!styleSel) return;
+            const styles = (STATE.rates || []).filter(r => r.g === svcId);
+            styleSel.innerHTML = `<option value="all">✨ รวมทุกสไตล์ (${styles.length} สไตล์)</option>`
+                + styles.map(r => `<option value="${esc(r.id)}">${esc(r.e || '🎨')} ${esc(r.n)}</option>`).join('');
+            if (rerender) renderRateCardCanvas();
+        }
+
+        let rcmRenderSeq = 0;
+        async function renderRateCardCanvas() {
+            const canvas = $('#rcmCanvas');
+            if (!canvas) return;
+            const seq = ++rcmRenderSeq;
+            try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
+            if (seq !== rcmRenderSeq) return;
+
+            const ratio = $('#rcmRatioSel')?.value || '3:4';
+            const dims = ratio === '1:1' ? [1080, 1080] : (ratio === '16:9' ? [1440, 810] : [1080, 1440]);
+            const W = dims[0], H = dims[1];
+            canvas.width = W;
+            canvas.height = H;
+            const ctx = canvas.getContext('2d');
+
+            const themeChoice = $('#rcmThemeSel')?.value || 'auto';
+            const palKey = themeChoice === 'auto' ? ((STATE.theme && STATE.theme.palette) || 'lemon') : themeChoice;
+            const pal = RCM_PALETTES[palKey] || RCM_PALETTES.lemon;
+
+            const svcId = $('#rcmServiceSel')?.value || getServices()[0]?.id;
+            const svc = getServiceById(svcId) || { id: svcId, name: 'Commission', icon: '🎨', scaleLabel: 'สเกล' };
+            const styleId = $('#rcmStyleSel')?.value || 'all';
+            const allStyles = (STATE.rates || []).filter(r => r.g === svc.id);
+            const styles = styleId === 'all' ? allStyles : allStyles.filter(r => r.id === styleId);
+
+            const showImg = $('#rcmShowImg')?.checked !== false;
+            const showAddons = $('#rcmShowAddons')?.checked !== false;
+            const showContacts = $('#rcmShowContacts')?.checked !== false;
+            const showStatus = $('#rcmShowStatus')?.checked !== false;
+            const customNote = ($('#rcmNoteInp')?.value || '').trim();
+
+            // Preload images in parallel
+            const [avaImg, ...styleImgs] = await Promise.all([
+                loadRcmImage(STATE.home?.avatar),
+                ...styles.map(r => showImg ? loadRcmImage(r.img) : Promise.resolve(null))
+            ]);
+            if (seq !== rcmRenderSeq) return;
+
+            // 1. Background & Pastel Grid
+            ctx.fillStyle = pal.bg;
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = pal.grid;
+            ctx.lineWidth = 1.5;
+            const gridStep = 36;
+            for (let gx = 0; gx <= W; gx += gridStep) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+            }
+            for (let gy = 0; gy <= H; gy += gridStep) {
+                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+            }
+
+            // Soft corner auras
+            ctx.save();
+            ctx.globalAlpha = 0.25;
+            ctx.fillStyle = pal.accentD;
+            ctx.beginPath(); ctx.arc(W - 80, 90, 170, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = pal.border;
+            ctx.beginPath(); ctx.arc(90, H - 90, 190, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+
+            const pad = 42;
+            const innerW = W - pad * 2;
+            let curY = pad;
+
+            // 2. Header Card
+            const headH = customNote ? 152 : 120;
+            ctx.fillStyle = pal.card;
+            rcmRoundRect(ctx, pad, curY, innerW, headH, 28);
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = pal.border;
+            ctx.stroke();
+
+            // Avatar
+            const avaSize = 76;
+            const avaX = pad + 24;
+            const avaY = curY + 22;
+            if (avaImg) {
+                rcmDrawCoverImg(ctx, avaImg, avaX, avaY, avaSize, avaSize, avaSize / 2);
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = pal.border;
+                ctx.beginPath(); ctx.arc(avaX + avaSize / 2, avaY + avaSize / 2, avaSize / 2, 0, Math.PI * 2); ctx.stroke();
+            } else {
+                ctx.fillStyle = pal.soft;
+                ctx.beginPath(); ctx.arc(avaX + avaSize / 2, avaY + avaSize / 2, avaSize / 2, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = pal.title;
+                ctx.font = '800 32px "Comfortaa","Mali",sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText((STATE.home?.name || 'Y').slice(0, 1).toUpperCase(), avaX + avaSize / 2, avaY + avaSize / 2);
+            }
+
+            // Store Name & Service Title
+            const textX = avaX + avaSize + 20;
+            ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+            ctx.fillStyle = pal.title;
+            ctx.font = '800 34px "Mali","Comfortaa",sans-serif';
+            const titleText = `${STATE.home?.name || 'Yonsierr'} · ${svc.name} Rates`;
+            ctx.fillText(titleText, textX, curY + 24, innerW - 290);
+
+            ctx.fillStyle = pal.softInk;
+            ctx.font = '600 20px "Mali","Comfortaa",sans-serif';
+            const subLine = STATE.home?.logo ? `${STATE.home.logo} · Commission Sheet` : 'Commission Rate Card';
+            ctx.fillText(subLine, textX, curY + 68, innerW - 290);
+
+            if (customNote) {
+                ctx.fillStyle = pal.ink;
+                ctx.font = '700 20px "Mali",sans-serif';
+                ctx.fillText('📌 ' + customNote, pad + 26, curY + 110, innerW - 52);
+            }
+
+            // Status Pill (top-right)
+            if (showStatus) {
+                const isOpen = Boolean(STATE.siteOpen) && svc.commsStatus !== 'paused';
+                const pillTxt = isOpen ? '● OPEN' : '● CLOSED';
+                ctx.font = '800 20px "Comfortaa","Mali",sans-serif';
+                const pw = ctx.measureText(pillTxt).width + 34;
+                const px = pad + innerW - pw - 22;
+                const py = curY + 26;
+                ctx.fillStyle = isOpen ? pal.priceBg : '#ffe4e6';
+                rcmRoundRect(ctx, px, py, pw, 42, 21);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = isOpen ? pal.accentD : '#fda4af';
+                ctx.stroke();
+                ctx.fillStyle = isOpen ? pal.priceInk : '#9f1239';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(pillTxt, px + pw / 2, py + 22);
+            }
+
+            curY += headH + 22;
+            const footH = showContacts && (STATE.home?.contacts || []).length ? 92 : 44;
+            const bodyAvailH = H - pad - footH - curY - 16;
+
+            // 3. Body Content (Single Style Detail vs Multi-Style Grid)
+            if (!styles.length) {
+                ctx.fillStyle = pal.card;
+                rcmRoundRect(ctx, pad, curY, innerW, bodyAvailH, 26);
+                ctx.fill();
+                ctx.fillStyle = pal.softInk;
+                ctx.font = '700 26px "Mali",sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('ยังไม่มีสไตล์งานในหมวดนี้', W / 2, curY + bodyAvailH / 2);
+            } else if (styles.length === 1) {
+                const r = styles[0];
+                const rImg = styleImgs[0];
+                ensureRateTable(r, svc.scaleLabel || 'สเกล');
+                const addons = (showAddons && r.showAddons !== false) ? getRateAddons(r, svc.id) : [];
+
+                ctx.fillStyle = pal.card;
+                rcmRoundRect(ctx, pad, curY, innerW, bodyAvailH, 28);
+                ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = pal.border; ctx.stroke();
+
+                let iy = curY + 26;
+                const ix = pad + 28;
+                const iw = innerW - 56;
+                const thumbSize = rImg ? (ratio === '16:9' ? 140 : 170) : 0;
+
+                if (rImg) {
+                    rcmDrawCoverImg(ctx, rImg, ix, iy, thumbSize, thumbSize, 22);
+                    ctx.lineWidth = 3; ctx.strokeStyle = pal.border;
+                    rcmRoundRect(ctx, ix, iy, thumbSize, thumbSize, 22); ctx.stroke();
+                }
+
+                const metaX = rImg ? ix + thumbSize + 24 : ix;
+                const metaW = rImg ? iw - thumbSize - 24 : iw;
+                ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                ctx.fillStyle = pal.title;
+                ctx.font = '800 34px "Mali","Comfortaa",sans-serif';
+                ctx.fillText(`${r.e || '🎨'} ${r.n}`, metaX, iy + 6, metaW);
+
+                ctx.fillStyle = pal.softInk;
+                ctx.font = '500 21px "Mali",sans-serif';
+                const descLines = rcmWrapLines(ctx, r.d || svc.rateSub || '', metaW, 3);
+                descLines.forEach((ln, li) => ctx.fillText(ln, metaX, iy + 54 + li * 30, metaW));
+
+                iy += Math.max(thumbSize, 54 + descLines.length * 30) + 22;
+
+                if (r.priceMode === 'single') {
+                    const pNum = parseRateNumber(r.singlePrice);
+                    const pTxt = (pNum !== null && /^[\s,+฿\d.]+$/.test(String(r.singlePrice ?? ''))) ? fmt(pNum) : String(r.singlePrice || '0');
+                    const sLbl = r.singleLabel === undefined ? 'ราคาเริ่มต้น' : String(r.singleLabel).trim();
+                    const cardH = 128;
+                    ctx.fillStyle = pal.soft;
+                    rcmRoundRect(ctx, ix, iy, iw, cardH, 22);
+                    ctx.fill();
+                    ctx.lineWidth = 2; ctx.strokeStyle = pal.border; ctx.stroke();
+
+                    ctx.textBaseline = 'middle';
+                    if (sLbl) {
+                        ctx.fillStyle = pal.title;
+                        ctx.font = '800 26px "Mali",sans-serif';
+                        ctx.textAlign = 'left';
+                        ctx.fillText('✦ ' + sLbl, ix + 28, iy + cardH / 2);
+                    }
+                    ctx.font = '800 38px "Comfortaa","Mali",sans-serif';
+                    const pPillW = ctx.measureText(pTxt).width + 48;
+                    const noteW = r.singleNote ? (ctx.font = '700 24px "Mali",sans-serif', ctx.measureText(r.singleNote).width + 16) : 0;
+                    const rightEdge = ix + iw - 28;
+                    const pillX = rightEdge - pPillW - noteW;
+                    ctx.fillStyle = pal.priceBg;
+                    rcmRoundRect(ctx, pillX, iy + (cardH - 64) / 2, pPillW, 64, 32);
+                    ctx.fill();
+                    ctx.lineWidth = 2; ctx.strokeStyle = pal.accentD; ctx.stroke();
+                    ctx.fillStyle = pal.priceInk;
+                    ctx.font = '800 36px "Comfortaa","Mali",sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(pTxt, pillX + pPillW / 2, iy + cardH / 2);
+                    if (r.singleNote) {
+                        ctx.fillStyle = pal.ink;
+                        ctx.font = '700 24px "Mali",sans-serif';
+                        ctx.textAlign = 'left';
+                        ctx.fillText(r.singleNote, pillX + pPillW + 14, iy + cardH / 2);
+                    }
+                    iy += cardH + 20;
+                } else {
+                    const cols = r.columns || [];
+                    const rows = r.rows || [];
+                    const maxRows = ratio === '16:9' ? 4 : 7;
+                    const shownRows = rows.slice(0, maxRows);
+                    const rowH = ratio === '16:9' ? 48 : 56;
+                    const headRowH = 48;
+                    const tblH = headRowH + shownRows.length * rowH;
+
+                    ctx.fillStyle = pal.soft;
+                    rcmRoundRect(ctx, ix, iy, iw, headRowH, 16);
+                    ctx.fill();
+
+                    const colCount = Math.max(2, cols.length);
+                    const firstColW = iw * (colCount === 2 ? 0.56 : 0.34);
+                    const otherColW = (iw - firstColW) / Math.max(1, colCount - 1);
+
+                    ctx.textBaseline = 'middle';
+                    ctx.fillStyle = pal.title;
+                    ctx.font = '800 21px "Mali",sans-serif';
+                    cols.forEach((col, ci) => {
+                        const cx = ci === 0 ? ix + 20 : ix + firstColW + (ci - 1) * otherColW + otherColW / 2;
+                        ctx.textAlign = ci === 0 ? 'left' : 'center';
+                        ctx.fillText(String(col), cx, iy + headRowH / 2, (ci === 0 ? firstColW - 28 : otherColW - 14));
+                    });
+
+                    shownRows.forEach((row, ri) => {
+                        const ry = iy + headRowH + ri * rowH;
+                        if (ri % 2 === 1) {
+                            ctx.fillStyle = 'rgba(248, 250, 252, 0.9)';
+                            ctx.fillRect(ix, ry, iw, rowH);
+                        }
+                        row.forEach((cell, ci) => {
+                            const isP = r.colTypes[ci] === 'price';
+                            const valStr = String(cell ?? '').trim() || '-';
+                            if (ci === 0) {
+                                ctx.textAlign = 'left';
+                                ctx.fillStyle = pal.ink;
+                                ctx.font = '700 22px "Mali",sans-serif';
+                                ctx.fillText('✦ ' + valStr, ix + 20, ry + rowH / 2, firstColW - 28);
+                            } else if (isP && parseRateNumber(valStr) !== null) {
+                                const n = parseRateNumber(valStr);
+                                const pTxt = /^[\s,+฿\d.]+$/.test(valStr) ? fmt(n) : valStr;
+                                const cx = ix + firstColW + (ci - 1) * otherColW + otherColW / 2;
+                                ctx.font = '800 22px "Comfortaa","Mali",sans-serif';
+                                const pw = Math.min(otherColW - 14, ctx.measureText(pTxt).width + 28);
+                                ctx.fillStyle = pal.priceBg;
+                                rcmRoundRect(ctx, cx - pw / 2, ry + (rowH - 38) / 2, pw, 38, 19);
+                                ctx.fill();
+                                ctx.fillStyle = pal.priceInk;
+                                ctx.textAlign = 'center';
+                                ctx.fillText(pTxt, cx, ry + rowH / 2, pw - 12);
+                            } else {
+                                const cx = ix + firstColW + (ci - 1) * otherColW + otherColW / 2;
+                                ctx.textAlign = 'center';
+                                ctx.fillStyle = pal.softInk;
+                                ctx.font = '600 20px "Mali",sans-serif';
+                                ctx.fillText(valStr, cx, ry + rowH / 2, otherColW - 16);
+                            }
+                        });
+                    });
+                    iy += tblH + 20;
+                }
+
+                // Add-ons section if space allows
+                if (addons.length && iy + 90 <= curY + bodyAvailH - 12) {
+                    const availAddH = curY + bodyAvailH - 16 - iy;
+                    ctx.fillStyle = pal.soft;
+                    rcmRoundRect(ctx, ix, iy, iw, availAddH, 20);
+                    ctx.fill();
+                    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                    ctx.fillStyle = pal.title;
+                    ctx.font = '800 21px "Mali",sans-serif';
+                    ctx.fillText('✦ Add-ons', ix + 20, iy + 14);
+                    const maxShow = Math.min(addons.length, Math.max(2, Math.floor((availAddH - 52) / 34) * 2));
+                    const colW = (iw - 52) / 2;
+                    addons.slice(0, maxShow).forEach((ad, ai) => {
+                        const col = ai % 2;
+                        const row = Math.floor(ai / 2);
+                        const ax = ix + 20 + col * (colW + 12);
+                        const ay = iy + 48 + row * 34;
+                        ctx.fillStyle = pal.ink;
+                        ctx.font = '600 18px "Mali",sans-serif';
+                        ctx.textAlign = 'left';
+                        ctx.fillText('• ' + ad.name, ax, ay, colW - 95);
+                        ctx.fillStyle = pal.title;
+                        ctx.font = '800 18px "Comfortaa","Mali",sans-serif';
+                        ctx.textAlign = 'right';
+                        ctx.fillText(String(ad.price || ''), ax + colW, ay, 90);
+                    });
+                }
+            } else {
+                // Multi-style sheet grid
+                const shown = styles.slice(0, ratio === '16:9' ? 3 : 6);
+                const cols = (shown.length === 1) ? 1 : (ratio === '16:9' ? shown.length : (shown.length >= 2 ? 2 : 1));
+                const rowsCnt = Math.ceil(shown.length / cols);
+                const gap = 18;
+                const cardW = (innerW - gap * (cols - 1)) / cols;
+                const cardH = Math.min(460, (bodyAvailH - gap * (rowsCnt - 1)) / rowsCnt);
+
+                shown.forEach((r, idx) => {
+                    const c = idx % cols;
+                    const row = Math.floor(idx / cols);
+                    const cx = pad + c * (cardW + gap);
+                    const cy = curY + row * (cardH + gap);
+                    const rImg = styleImgs[idx];
+                    ensureRateTable(r, svc.scaleLabel || 'สเกล');
+
+                    ctx.fillStyle = pal.card;
+                    rcmRoundRect(ctx, cx, cy, cardW, cardH, 24);
+                    ctx.fill();
+                    ctx.lineWidth = 2.5; ctx.strokeStyle = pal.border; ctx.stroke();
+
+                    let sy = cy + 18;
+                    const sx = cx + 20;
+                    const sw = cardW - 40;
+                    const tSize = rImg ? Math.min(110, Math.round(cardH * 0.34)) : 0;
+
+                    if (rImg) {
+                        rcmDrawCoverImg(ctx, rImg, sx, sy, tSize, tSize, 16);
+                        ctx.lineWidth = 2; ctx.strokeStyle = pal.border;
+                        rcmRoundRect(ctx, sx, sy, tSize, tSize, 16); ctx.stroke();
+                    }
+
+                    const tx = rImg ? sx + tSize + 14 : sx;
+                    const tw = rImg ? sw - tSize - 14 : sw;
+                    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                    ctx.fillStyle = pal.title;
+                    ctx.font = '800 24px "Mali","Comfortaa",sans-serif';
+                    ctx.fillText(`${r.e || '🎨'} ${r.n}`, tx, sy + 4, tw);
+
+                    ctx.fillStyle = pal.softInk;
+                    ctx.font = '500 17px "Mali",sans-serif';
+                    const dLines = rcmWrapLines(ctx, r.d || '', tw, 2);
+                    dLines.forEach((ln, li) => ctx.fillText(ln, tx, sy + 36 + li * 22, tw));
+
+                    sy += Math.max(tSize, 36 + dLines.length * 22) + 14;
+                    const remH = cy + cardH - 16 - sy;
+
+                    if (r.priceMode === 'single') {
+                        const pNum = parseRateNumber(r.singlePrice);
+                        const pTxt = (pNum !== null && /^[\s,+฿\d.]+$/.test(String(r.singlePrice ?? ''))) ? fmt(pNum) : String(r.singlePrice || '0');
+                        const boxH = Math.min(72, Math.max(48, remH));
+                        ctx.fillStyle = pal.soft;
+                        rcmRoundRect(ctx, sx, sy, sw, boxH, 16);
+                        ctx.fill();
+                        ctx.fillStyle = pal.priceInk;
+                        ctx.font = '800 26px "Comfortaa","Mali",sans-serif';
+                        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+                        ctx.fillText(pTxt + (r.singleNote ? ' ' + r.singleNote : ''), sx + 16, sy + boxH / 2, sw - 32);
+                    } else {
+                        const maxScales = Math.max(2, Math.min(4, Math.floor(remH / 36)));
+                        (r.rows || []).slice(0, maxScales).forEach((tRow, ri) => {
+                            const pCols = getRowPriceCols(r, ri);
+                            const pStr = pCols.length ? fmt(pCols[0].price) : '-';
+                            const ry = sy + ri * 36;
+                            ctx.fillStyle = ri % 2 === 0 ? pal.soft : '#ffffff';
+                            rcmRoundRect(ctx, sx, ry, sw, 32, 10);
+                            ctx.fill();
+                            ctx.textBaseline = 'middle';
+                            ctx.fillStyle = pal.ink;
+                            ctx.font = '600 17px "Mali",sans-serif';
+                            ctx.textAlign = 'left';
+                            ctx.fillText('✦ ' + String(tRow[0] || ''), sx + 12, ry + 16, sw - 120);
+                            ctx.fillStyle = pal.priceInk;
+                            ctx.font = '800 18px "Comfortaa","Mali",sans-serif';
+                            ctx.textAlign = 'right';
+                            ctx.fillText(pStr, sx + sw - 12, ry + 16, 105);
+                        });
+                    }
+                });
+            }
+
+            // 4. Footer Bar
+            const fy = H - pad - footH + 10;
+            const fh = footH - 10;
+            const contacts = showContacts ? (STATE.home?.contacts || []).slice(0, 4) : [];
+            if (contacts.length) {
+                ctx.fillStyle = pal.card;
+                rcmRoundRect(ctx, pad, fy, innerW, fh, 22);
+                ctx.fill();
+                ctx.lineWidth = 2; ctx.strokeStyle = pal.border; ctx.stroke();
+                const cTxt = contacts.map(c => `${c.label}: ${c.val}`).join('   ·   ');
+                ctx.fillStyle = pal.ink;
+                ctx.font = '700 20px "Mali","Comfortaa",sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(cTxt, W / 2, fy + fh / 2, innerW - 40);
+            } else {
+                ctx.fillStyle = pal.softInk;
+                ctx.font = '700 18px "Comfortaa","Mali",sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(`✦ ${STATE.home?.logo || 'yonsierr.art'} · Commission Sheet ✦`, W / 2, fy + fh / 2);
+            }
+        }
+
+        function getRateCardBlob() {
+            return new Promise(resolve => {
+                const c = $('#rcmCanvas');
+                if (!c) return resolve(null);
+                try { c.toBlob(b => resolve(b), 'image/png'); } catch (_) { resolve(null); }
+            });
+        }
+
+        async function downloadRateCardPng() {
+            const blob = await getRateCardBlob();
+            if (!blob) return toast('ไม่สามารถสร้างไฟล์รูป PNG ได้ค่ะ');
+            const svcId = $('#rcmServiceSel')?.value || 'rates';
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `commission-rates-${svcId}-${Date.now()}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            toast('✓ ดาวน์โหลดการ์ดเรทราคา PNG แล้วค่ะ');
+        }
+
+        async function shareRateCardPng() {
+            const blob = await getRateCardBlob();
+            if (!blob) return toast('ไม่สามารถสร้างไฟล์รูป PNG ได้ค่ะ');
+            const svcId = $('#rcmServiceSel')?.value || 'rates';
+            const file = new File([blob], `commission-rates-${svcId}.png`, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file], title: 'Commission Rate Card' });
+                    return;
+                } catch (err) {
+                    if (err?.name === 'AbortError') return;
+                }
+            }
+            downloadRateCardPng();
         }
 
         /* ================= 6. DATA PAGE: GALLERY ================= */
