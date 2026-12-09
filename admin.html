@@ -3905,6 +3905,75 @@
             background: #fff;
         }
 
+        .sf-rate-single-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 14px 16px;
+            border: 1.5px solid var(--sf-accent);
+            border-radius: var(--sf-radius);
+            background: linear-gradient(135deg, #ffffff 0%, var(--sf-soft) 100%);
+            box-shadow: 0 4px 18px rgba(15, 23, 42, .04);
+        }
+
+        .sf-rate-single-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .sf-rate-single-lbl {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--jade);
+        }
+
+        .sf-rate-single-note {
+            font-size: 11px;
+            color: var(--ink-soft);
+            margin-top: 2px;
+        }
+
+        .sf-rate-single-price {
+            font-family: 'Comfortaa', 'Mali', sans-serif;
+            font-size: 18px;
+            font-weight: 800;
+            color: #2b5016;
+            background: var(--sf-lime);
+            border: 1.5px solid var(--sf-lime-d);
+            padding: 6px 16px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .sf-rate-mode-seg {
+            display: inline-flex;
+            gap: 4px;
+            padding: 3px;
+            border-radius: 999px;
+            background: var(--sky-mist);
+            border: 1px solid var(--line);
+            margin-bottom: 8px;
+        }
+
+        .sf-rate-mode-seg button {
+            border: 0;
+            background: transparent;
+            color: var(--ink-soft);
+            font-size: 10.5px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+
+        .sf-rate-mode-seg button.on {
+            background: #fff;
+            color: var(--jade);
+            box-shadow: 0 2px 6px rgba(47, 107, 87, .12);
+        }
+
         .sf-rate-table {
             width: 100%;
             border-collapse: separate;
@@ -15005,6 +15074,8 @@
                 </div>` : ''}
                 ${renderActiveBlockSheet(rateBlocks, rateMetaMap)}`;
             const addons = getRateAddons(r, bMode);
+            const addonsEnabled = r.showAddons !== false;
+            const isSinglePrice = r.priceMode === 'single';
             const sub = svc.rateSub || '';
             const scaleLbl = svc.scaleLabel || 'สเกล';
             ensureRateTable(r, scaleLbl);
@@ -15018,6 +15089,11 @@
                 if (n !== null && /^[\s,+฿\d.]+$/.test(String(val ?? ''))) return fmt(n);
                 return esc(String(val ?? '').trim() || '-');
             };
+            const singlePriceDisplay = (() => {
+                const raw = String(r.singlePrice ?? '').trim();
+                if (!raw) return fmt(getRateMinPrice(r));
+                return formatPriceCell(raw);
+            })();
 
             return `
                 <div class="sf-pages">
@@ -15033,7 +15109,7 @@
                         </div>
                     </div>
 
-                    <div class="sf-rate-hint"><span>แตะเลือกสไตล์งานเพื่อดูตารางราคา</span><span>เลื่อนได้ →</span></div>
+                    <div class="sf-rate-hint"><span>แตะเลือกสไตล์งานเพื่อดูราคา</span><span>เลื่อนได้ →</span></div>
                     <div class="sf-rate-types" id="sfRateStrip" data-no-page-swipe="true">
                         ${modeRates.map(x => `
                             <div class="sf-rate-type-btn sf-drag-item ${x.r.id === r.id ? 'on' : ''}"
@@ -15053,6 +15129,32 @@
                             <div class="art-box">${r.img ? `<img src="${esc(r.img)}" alt="${esc(r.n)}">` : esc(r.e)}</div>
                             <p style="flex:1">${esc(r.d)}${sub ? `<br><span style="font-size:11px;opacity:.85">${esc(sub)}</span>` : ''}</p>
                         </div>
+                        ${!bPreview ? `
+                            <div class="vb-edit-only" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+                                <div class="sf-rate-mode-seg">
+                                    <button type="button" class="${!isSinglePrice ? 'on' : ''}" onclick="setRatePriceMode(${cur.realIdx}, 'table')">ตารางหลายสเกล</button>
+                                    <button type="button" class="${isSinglePrice ? 'on' : ''}" onclick="setRatePriceMode(${cur.realIdx}, 'single')">ราคาเดียว (ไม่มีสเกล)</button>
+                                </div>
+                            </div>` : ''}
+                        ${isSinglePrice ? `
+                            ${bPreview ? `
+                                <div class="sf-rate-single-card">
+                                    <div class="sf-rate-single-meta">
+                                        <div class="sf-rate-single-lbl">✦ ราคาเริ่มต้น / เหมาจ่าย</div>
+                                        ${r.singleNote ? `<div class="sf-rate-single-note">${esc(r.singleNote)}</div>` : ''}
+                                    </div>
+                                    <div class="sf-rate-single-price">${singlePriceDisplay}</div>
+                                </div>` : `
+                                <div class="sf-rate-single-card" style="flex-direction:column;align-items:stretch;gap:8px">
+                                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                                        <label style="font-size:11px;font-weight:700;color:var(--jade);min-width:64px">ราคาเดียว:</label>
+                                        <input class="inp" style="flex:1;min-width:120px" value="${esc(r.singlePrice ?? '')}" placeholder="เช่น 500 หรือ 500-800 ฿" oninput="updateRateSingleField(${cur.realIdx}, 'singlePrice', this.value, 'sf')">
+                                    </div>
+                                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                                        <label style="font-size:11px;font-weight:700;color:var(--ink-soft);min-width:64px">หมายเหตุ:</label>
+                                        <input class="inp" style="flex:1;min-width:120px" value="${esc(r.singleNote ?? '')}" placeholder="ไม่บังคับ เช่น ต่อภาพ / ต่อชิ้น" oninput="updateRateSingleField(${cur.realIdx}, 'singleNote', this.value, 'sf')">
+                                    </div>
+                                </div>`}` : `
                         <div class="sf-rate-table-wrap" data-no-page-swipe="true">
                             <table class="sf-rate-table ${isWideTable ? 'is-wide' : ''} ${!bPreview ? 'is-edit' : ''}">
                                 <thead>
@@ -15104,11 +15206,16 @@
                         ${!bPreview ? `<div class="vb-edit-only" style="margin-top:8px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap">
                             <button type="button" class="vb-ico" onclick="openRateTableModal(${cur.realIdx})">${uiIco('sliders')} จัดการ / ย้ายคอลัมน์</button>
                             <button type="button" class="vb-ico on" onclick="addRateTableRow(${cur.realIdx})">+ เพิ่มแถวรายการ</button>
-                        </div>` : ''}
+                        </div>` : ''}`}
                     </article>
 
-                    <article class="sf-panel">
-                        <div class="sf-panel-tag"><span>${uiIco('plus')} add-ons (${esc(r.n)})</span></div>
+                    ${(addonsEnabled || !bPreview) ? `
+                    <article class="sf-panel" style="${!addonsEnabled ? 'opacity:.65;border-style:dashed' : ''}">
+                        <div class="sf-panel-tag">
+                            <span>${uiIco('plus')} add-ons (${esc(r.n)})</span>
+                            ${!bPreview ? `<button type="button" class="vb-ico ${addonsEnabled ? '' : 'on'}" onclick="toggleRateAddonsEnabled(${cur.realIdx}, ${!addonsEnabled})">${addonsEnabled ? '🙈 ปิด Add-ons' : '+ เปิดใช้ Add-ons'}</button>` : ''}
+                        </div>
+                        ${addonsEnabled ? `
                         <div id="sfAddonList">
                             ${addons.length ? addons.map((ad, aIdx) => `
                                 <div class="sf-rate-row sf-drag-item" data-addon-idx="${aIdx}" draggable="false">
@@ -15118,8 +15225,8 @@
                                     </span>
                                     <b>${esc(ad.price)}</b>
                                 </div>`).join('') : '<div style="font-size:11.5px;color:var(--ink-soft);padding:6px 0">ยังไม่มีรายการ Add-ons</div>'}
-                        </div>
-                    </article>
+                        </div>` : '<div style="font-size:11px;color:var(--ink-soft);padding:4px 0">ปิดแสดง Add-ons สำหรับสไตล์นี้แล้ว (ลูกค้าจะไม่เห็นกล่องนี้)</div>'}
+                    </article>` : ''}
                     ${extraBlocksHtml}
                     </div></div>
                 </div>`;
@@ -15128,7 +15235,42 @@
         let sfCalcPriceColIdx = -1;
         let sfCalcExtras = {};
 
+        function setRatePriceMode(rateIdx, mode) {
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            r.priceMode = mode === 'single' ? 'single' : 'table';
+            if (r.priceMode === 'single' && !String(r.singlePrice ?? '').trim()) {
+                r.singlePrice = String(getRateMinPrice(r) || 0);
+            }
+            persist();
+            if (typeof syncRateTableUIs === 'function') syncRateTableUIs();
+            else if (typeof simOpen !== 'undefined' && simOpen) renderStorefrontCanvas();
+        }
+
+        function updateRateSingleField(rateIdx, key, val, source = '') {
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            r[key] = val;
+            persist();
+            if (source === 'admin') {
+                if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
+            }
+        }
+
+        function toggleRateAddonsEnabled(rateIdx, enabled) {
+            const r = STATE.rates[rateIdx];
+            if (!r) return;
+            r.showAddons = Boolean(enabled);
+            persist();
+            if (typeof renderRatesAdmin === 'function') renderRatesAdmin();
+            if (typeof simOpen !== 'undefined' && simOpen && typeof renderStorefrontCanvas === 'function') renderStorefrontCanvas();
+        }
+
         function getRateMinPrice(r) {
+            if (r && r.priceMode === 'single') {
+                const n = parseRateNumber(r.singlePrice);
+                return n !== null ? n : 0;
+            }
             ensureRateTable(r);
             let min = Infinity;
             (r.rows || []).forEach(row => {
@@ -15201,80 +15343,109 @@
         function renderSfCalcDynamicOptions() {
             const r = STATE.rates.find(x => x.id === $('#sfCType')?.value) || STATE.rates[0];
             if (!r) return;
-            ensureRateTable(r);
-            const scIdx = Math.max(0, Number($('#sfCScale')?.value || 0));
-            const totalPriceCols = r.colTypes.filter((t, i) => i > 0 && t === 'price').length;
-            const tableExtraCols = r.colTypes.map((t, i) => ({ t, i, name: r.columns[i] })).filter(x => x.i > 0 && x.t === 'extra');
-            const pCols = getRowPriceCols(r, scIdx);
-            const exCols = getRowExtraCols(r, scIdx);
-
-            if (!pCols.some(p => p.colIdx === sfCalcPriceColIdx)) {
-                sfCalcPriceColIdx = pCols.length ? pCols[0].colIdx : -1;
-            }
-
-            const tierWrap = $('#sfCalcTierWrap');
-            if (tierWrap) {
-                if (totalPriceCols > 1) {
-                    tierWrap.style.display = 'block';
-                    tierWrap.innerHTML = `
-                        <h4>เลือกเรทราคา</h4>
-                        ${pCols.length ? `<div class="sf-calc-tier-grid">
-                            ${pCols.map(p => `
-                                <button type="button" class="sf-calc-tier-pill ${p.colIdx === sfCalcPriceColIdx ? 'on' : ''}" onclick="selectSfCalcPriceCol(${p.colIdx})">
-                                    <span>${esc(p.name)}</span>
-                                    <b>${fmt(p.price)}</b>
-                                </button>`).join('')}
-                        </div>` : '<div style="font-size:11.5px;color:#b43652;margin-bottom:8px">สเกลนี้ยังไม่เปิดรับในตารางราคา</div>'}`;
+            const isSingle = r.priceMode === 'single';
+            const scaleWrap = $('#sfCalcScaleWrap');
+            if (scaleWrap) scaleWrap.style.display = isSingle ? 'none' : 'block';
+            const singleInfoWrap = $('#sfCalcSingleWrap');
+            if (singleInfoWrap) {
+                if (isSingle) {
+                    const pNum = parseRateNumber(r.singlePrice);
+                    const pTxt = (pNum !== null && /^[\s,+฿\d.]+$/.test(String(r.singlePrice ?? ''))) ? fmt(pNum) : esc(String(r.singlePrice || '0'));
+                    singleInfoWrap.style.display = 'flex';
+                    singleInfoWrap.innerHTML = `<span>✦ ราคาเดียว${r.singleNote ? ` (${esc(r.singleNote)})` : ''}</span><b>${pTxt}</b>`;
                 } else {
-                    tierWrap.style.display = 'none';
-                    tierWrap.innerHTML = '';
+                    singleInfoWrap.style.display = 'none';
+                    singleInfoWrap.innerHTML = '';
+                }
+            }
+            if (isSingle) {
+                const tierWrap = $('#sfCalcTierWrap');
+                if (tierWrap) { tierWrap.style.display = 'none'; tierWrap.innerHTML = ''; }
+                const extraWrap = $('#sfCalcExtraWrap');
+                if (extraWrap) { extraWrap.style.display = 'none'; extraWrap.innerHTML = ''; }
+                const charWrap = $('#sfCalcLegacyCharWrap');
+                if (charWrap) charWrap.style.display = 'block';
+            } else {
+                ensureRateTable(r);
+                const scIdx = Math.max(0, Number($('#sfCScale')?.value || 0));
+                const totalPriceCols = r.colTypes.filter((t, i) => i > 0 && t === 'price').length;
+                const tableExtraCols = r.colTypes.map((t, i) => ({ t, i, name: r.columns[i] })).filter(x => x.i > 0 && x.t === 'extra');
+                const pCols = getRowPriceCols(r, scIdx);
+                const exCols = getRowExtraCols(r, scIdx);
+
+                if (!pCols.some(p => p.colIdx === sfCalcPriceColIdx)) {
+                    sfCalcPriceColIdx = pCols.length ? pCols[0].colIdx : -1;
+                }
+
+                const tierWrap = $('#sfCalcTierWrap');
+                if (tierWrap) {
+                    if (totalPriceCols > 1) {
+                        tierWrap.style.display = 'block';
+                        tierWrap.innerHTML = `
+                            <h4>เลือกเรทราคา</h4>
+                            ${pCols.length ? `<div class="sf-calc-tier-grid">
+                                ${pCols.map(p => `
+                                    <button type="button" class="sf-calc-tier-pill ${p.colIdx === sfCalcPriceColIdx ? 'on' : ''}" onclick="selectSfCalcPriceCol(${p.colIdx})">
+                                        <span>${esc(p.name)}</span>
+                                        <b>${fmt(p.price)}</b>
+                                    </button>`).join('')}
+                            </div>` : '<div style="font-size:11.5px;color:#b43652;margin-bottom:8px">สเกลนี้ยังไม่เปิดรับในตารางราคา</div>'}`;
+                    } else {
+                        tierWrap.style.display = 'none';
+                        tierWrap.innerHTML = '';
+                    }
+                }
+
+                const charWrap = $('#sfCalcLegacyCharWrap');
+                if (charWrap) {
+                    charWrap.style.display = (totalPriceCols <= 1 && tableExtraCols.length === 0) ? 'block' : 'none';
+                }
+
+                const extraWrap = $('#sfCalcExtraWrap');
+                if (extraWrap) {
+                    if (exCols.length) {
+                        extraWrap.style.display = 'block';
+                        extraWrap.innerHTML = `
+                            <h4>บวกเพิ่มต่อหน่วย (ตามสเกลที่เลือก)</h4>
+                            ${exCols.map(ex => {
+                                const qty = Math.max(0, Number(sfCalcExtras[ex.colIdx]) || 0);
+                                return `
+                                    <div class="sf-calc-extra-row">
+                                        <div>
+                                            <div style="font-weight:700">${esc(ex.name)}</div>
+                                            <div style="font-size:10.5px;color:var(--ink-soft)">+${fmt(ex.price)} / หน่วย</div>
+                                        </div>
+                                        <div class="sf-calc-stepper">
+                                            <button type="button" ${qty <= 0 ? 'disabled' : ''} onclick="stepSfCalcExtra(${ex.colIdx}, -1)">−</button>
+                                            <span>${qty}</span>
+                                            <button type="button" onclick="stepSfCalcExtra(${ex.colIdx}, 1)">+</button>
+                                        </div>
+                                    </div>`;
+                            }).join('')}`;
+                    } else {
+                        extraWrap.style.display = 'none';
+                        extraWrap.innerHTML = '';
+                    }
                 }
             }
 
-            const charWrap = $('#sfCalcLegacyCharWrap');
-            if (charWrap) {
-                charWrap.style.display = (totalPriceCols <= 1 && tableExtraCols.length === 0) ? 'block' : 'none';
-            }
-
-            const extraWrap = $('#sfCalcExtraWrap');
-            if (extraWrap) {
-                if (exCols.length) {
-                    extraWrap.style.display = 'block';
-                    extraWrap.innerHTML = `
-                        <h4>บวกเพิ่มต่อหน่วย (ตามสเกลที่เลือก)</h4>
-                        ${exCols.map(ex => {
-                            const qty = Math.max(0, Number(sfCalcExtras[ex.colIdx]) || 0);
-                            return `
-                                <div class="sf-calc-extra-row">
-                                    <div>
-                                        <div style="font-weight:700">${esc(ex.name)}</div>
-                                        <div style="font-size:10.5px;color:var(--ink-soft)">+${fmt(ex.price)} / หน่วย</div>
-                                    </div>
-                                    <div class="sf-calc-stepper">
-                                        <button type="button" ${qty <= 0 ? 'disabled' : ''} onclick="stepSfCalcExtra(${ex.colIdx}, -1)">−</button>
-                                        <span>${qty}</span>
-                                        <button type="button" onclick="stepSfCalcExtra(${ex.colIdx}, 1)">+</button>
-                                    </div>
-                                </div>`;
-                        }).join('')}`;
-                } else {
-                    extraWrap.style.display = 'none';
-                    extraWrap.innerHTML = '';
-                }
-            }
-
-            const addons = getRateAddons(r, bMode);
             const addonsWrap = $('#sfCalcAddonsWrap');
             if (addonsWrap) {
-                const visibleAddons = addons.filter(ad => !isAddonOverlappingExtra(ad.name, tableExtraCols));
-                const prevChecked = new Set(Array.from($$('.sf-calc-add:checked')).map(el => el.dataset.name));
-                addonsWrap.innerHTML = visibleAddons.length ? `
-                    <h4>Add-ons</h4>
-                    ${visibleAddons.map(ad => `
-                        <label class="opt">
-                            <span><input type="checkbox" class="sf-calc-add" data-name="${esc(ad.name)}" data-price="${esc(ad.price)}" ${prevChecked.has(ad.name) ? 'checked' : ''} onchange="calcSf()" style="accent-color:var(--lime-deep);margin-right:6px">${esc(ad.name)}</span>
-                            <span>${esc(ad.price)}</span>
-                        </label>`).join('')}` : '';
+                if (r.showAddons === false) {
+                    addonsWrap.innerHTML = '';
+                } else {
+                    const addons = getRateAddons(r, bMode);
+                    const tableExtraCols = isSingle ? [] : r.colTypes.map((t, i) => ({ t, i, name: r.columns[i] })).filter(x => x.i > 0 && x.t === 'extra');
+                    const visibleAddons = addons.filter(ad => !isAddonOverlappingExtra(ad.name, tableExtraCols));
+                    const prevChecked = new Set(Array.from($$('.sf-calc-add:checked')).map(el => el.dataset.name));
+                    addonsWrap.innerHTML = visibleAddons.length ? `
+                        <h4>Add-ons</h4>
+                        ${visibleAddons.map(ad => `
+                            <label class="opt">
+                                <span><input type="checkbox" class="sf-calc-add" data-name="${esc(ad.name)}" data-price="${esc(ad.price)}" ${prevChecked.has(ad.name) ? 'checked' : ''} onchange="calcSf()" style="accent-color:var(--lime-deep);margin-right:6px">${esc(ad.name)}</span>
+                                <span>${esc(ad.price)}</span>
+                            </label>`).join('')}` : '';
+                }
             }
         }
 
@@ -15305,12 +15476,15 @@
                         <div class="sf-panel-tag"><span>${uiIco('calculator')} live price calculator</span></div>
                         <h4>สไตล์งาน</h4>
                         <select id="sfCType" onchange="renderSfCalcScales();calcSf()">
-                            ${modeRates.map(r => `<option value="${esc(r.id)}" ${curRate && r.id === curRate.id ? 'selected' : ''}>${esc(r.e)} ${esc(r.n)} — เริ่ม ${fmt(getRateMinPrice(r))}</option>`).join('')}
+                            ${modeRates.map(r => `<option value="${esc(r.id)}" ${curRate && r.id === curRate.id ? 'selected' : ''}>${esc(r.e)} ${esc(r.n)} — ${r.priceMode === 'single' ? fmt(getRateMinPrice(r)) : `เริ่ม ${fmt(getRateMinPrice(r))}`}</option>`).join('')}
                         </select>
-                        <h4>${esc(scaleLbl)}</h4>
-                        <select id="sfCScale" onchange="renderSfCalcDynamicOptions();calcSf()">
-                            ${buildCalcScaleOptionsHtml(curRate)}
-                        </select>
+                        <div id="sfCalcSingleWrap" class="sf-rate-single-card" style="display:none;margin:8px 0 10px;padding:10px 12px"></div>
+                        <div id="sfCalcScaleWrap">
+                            <h4>${esc(scaleLbl)}</h4>
+                            <select id="sfCScale" onchange="renderSfCalcDynamicOptions();calcSf()">
+                                ${buildCalcScaleOptionsHtml(curRate)}
+                            </select>
+                        </div>
                         <div id="sfCalcTierWrap"></div>
                         <div id="sfCalcLegacyCharWrap">
                             <h4>จำนวนตัวละคร</h4>
@@ -15359,40 +15533,52 @@
         function getSfCalcSummary() {
             const r = STATE.rates.find(x => x.id === $('#sfCType')?.value) || STATE.rates[0];
             if (!r) return { items: [], total: 0 };
-            ensureRateTable(r);
-            const scIdx = Math.max(0, Number($('#sfCScale')?.value || 0));
-            const row = (r.rows && r.rows[scIdx]) || [];
-            const scaleName = String(row[0] || '');
-            const totalPriceCols = r.colTypes.filter((t, i) => i > 0 && t === 'price').length;
-            const tableHasExtra = r.colTypes.some((t, i) => i > 0 && t === 'extra');
-            const pCols = getRowPriceCols(r, scIdx);
-            const exCols = getRowExtraCols(r, scIdx);
-            const chosenPrice = pCols.find(p => p.colIdx === sfCalcPriceColIdx) || pCols[0] || null;
-
             const items = [];
             let running = 0;
 
-            if (chosenPrice) {
-                let basePrice = chosenPrice.price;
-                let desc = totalPriceCols > 1 ? `${scaleName} (${chosenPrice.name})` : `${r.n} - ${scaleName}`;
-                if (totalPriceCols <= 1 && !tableHasExtra) {
-                    const ch = Number($('#sfCChar')?.value || 1);
-                    if (ch > 1) {
-                        basePrice = Math.round(basePrice * (1 + 0.7 * (ch - 1)));
-                        desc += ` (${ch} ตัว)`;
-                    }
+            if (r.priceMode === 'single') {
+                let basePrice = parseRateNumber(r.singlePrice) ?? 0;
+                let desc = r.n + (r.singleNote ? ` (${r.singleNote})` : '');
+                const ch = Number($('#sfCChar')?.value || 1);
+                if (ch > 1) {
+                    basePrice = Math.round(basePrice * (1 + 0.7 * (ch - 1)));
+                    desc += ` (${ch} ตัว)`;
                 }
                 items.push({ desc, qty: 1, price: basePrice });
                 running += basePrice;
-            }
+            } else {
+                ensureRateTable(r);
+                const scIdx = Math.max(0, Number($('#sfCScale')?.value || 0));
+                const row = (r.rows && r.rows[scIdx]) || [];
+                const scaleName = String(row[0] || '');
+                const totalPriceCols = r.colTypes.filter((t, i) => i > 0 && t === 'price').length;
+                const tableHasExtra = r.colTypes.some((t, i) => i > 0 && t === 'extra');
+                const pCols = getRowPriceCols(r, scIdx);
+                const exCols = getRowExtraCols(r, scIdx);
+                const chosenPrice = pCols.find(p => p.colIdx === sfCalcPriceColIdx) || pCols[0] || null;
 
-            exCols.forEach(ex => {
-                const qty = Math.max(0, Number(sfCalcExtras[ex.colIdx]) || 0);
-                if (qty > 0) {
-                    items.push({ desc: ex.name, qty, price: ex.price });
-                    running += qty * ex.price;
+                if (chosenPrice) {
+                    let basePrice = chosenPrice.price;
+                    let desc = totalPriceCols > 1 ? `${scaleName} (${chosenPrice.name})` : `${r.n} - ${scaleName}`;
+                    if (totalPriceCols <= 1 && !tableHasExtra) {
+                        const ch = Number($('#sfCChar')?.value || 1);
+                        if (ch > 1) {
+                            basePrice = Math.round(basePrice * (1 + 0.7 * (ch - 1)));
+                            desc += ` (${ch} ตัว)`;
+                        }
+                    }
+                    items.push({ desc, qty: 1, price: basePrice });
+                    running += basePrice;
                 }
-            });
+
+                exCols.forEach(ex => {
+                    const qty = Math.max(0, Number(sfCalcExtras[ex.colIdx]) || 0);
+                    if (qty > 0) {
+                        items.push({ desc: ex.name, qty, price: ex.price });
+                        running += qty * ex.price;
+                    }
+                });
+            }
 
             $$('.sf-calc-add:checked').forEach(cb => {
                 const raw = cb.dataset.price || '';
@@ -16942,6 +17128,23 @@
 
                     <div class="rate-admin-section">
                         <div class="rate-admin-subhead">
+                            <strong>รูปแบบราคา</strong>
+                            <div class="sf-rate-mode-seg" style="margin-bottom:0">
+                                <button type="button" class="${r.priceMode !== 'single' ? 'on' : ''}" onclick="setRatePriceMode(${idx}, 'table')">ตารางหลายสเกล</button>
+                                <button type="button" class="${r.priceMode === 'single' ? 'on' : ''}" onclick="setRatePriceMode(${idx}, 'single')">ราคาเดียว (ไม่มีสเกล)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${r.priceMode === 'single' ? `
+                        <div class="rate-admin-section">
+                            <div class="form-grid">
+                                <div class="field"><label>ราคาเดียว</label><input class="inp" value="${esc(r.singlePrice ?? '')}" placeholder="เช่น 500 หรือ 500-800 ฿" oninput="updateRateSingleField(${idx}, 'singlePrice', this.value, 'admin')"></div>
+                                <div class="field"><label>หมายเหตุ / หน่วย (ไม่บังคับ)</label><input class="inp" value="${esc(r.singleNote ?? '')}" placeholder="เช่น ต่อภาพ / ต่อชิ้น" oninput="updateRateSingleField(${idx}, 'singleNote', this.value, 'admin')"></div>
+                            </div>
+                        </div>` : `
+                    <div class="rate-admin-section">
+                        <div class="rate-admin-subhead">
                             <strong>คอลัมน์ตาราง (${cols.length}/5)</strong>
                             <button type="button" class="btn btn-lime btn-xs" ${cols.length >= 5 ? 'disabled style="opacity:.45"' : ''} onclick="addRateTableCol(${idx})">+ เพิ่มคอลัมน์</button>
                         </div>
@@ -16996,24 +17199,31 @@
                                 </tbody>
                             </table>
                         </div>
-                    </div>
+                    </div>`}
 
                     ${(() => {
                         const rAddons = getRateAddons(r, currentRateTab);
+                        const addonsOn = r.showAddons !== false;
                         return `
                         <div class="rate-admin-section">
                             <div class="rate-admin-subhead">
                                 <strong>รายการบวกเพิ่ม Add-ons (${rAddons.length})</strong>
-                                <button type="button" class="btn btn-lime btn-xs" onclick="addRateAddon(${idx})">+ เพิ่ม Add-on</button>
+                                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                                    <label style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;cursor:pointer">
+                                        <input type="checkbox" ${addonsOn ? 'checked' : ''} onchange="toggleRateAddonsEnabled(${idx}, this.checked)" style="accent-color:var(--lime-deep)">
+                                        เปิดแสดง Add-ons
+                                    </label>
+                                    ${addonsOn ? `<button type="button" class="btn btn-lime btn-xs" onclick="addRateAddon(${idx})">+ เพิ่ม Add-on</button>` : ''}
+                                </div>
                             </div>
-                            ${rAddons.length ? rAddons.map((ad, aIdx) => `
+                            ${addonsOn ? (rAddons.length ? rAddons.map((ad, aIdx) => `
                                 <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
                                     <button type="button" class="btn btn-soft btn-xs" style="min-width:24px;padding:3px 5px${aIdx === 0 ? ';opacity:.35' : ''}" ${aIdx === 0 ? 'disabled' : ''} onclick="moveRateAddon(${idx}, ${aIdx}, -1)" title="ขึ้น">↑</button>
                                     <button type="button" class="btn btn-soft btn-xs" style="min-width:24px;padding:3px 5px${aIdx === rAddons.length - 1 ? ';opacity:.35' : ''}" ${aIdx === rAddons.length - 1 ? 'disabled' : ''} onclick="moveRateAddon(${idx}, ${aIdx}, 1)" title="ลง">↓</button>
                                     <input class="inp" style="flex:1;min-width:0" value="${esc(ad.name)}" placeholder="ชื่อ Add-on" oninput="getRateAddons(STATE.rates[${idx}], currentRateTab)[${aIdx}].name=this.value;persist()">
                                     <input class="inp" style="width:96px;flex:0 0 96px" value="${esc(ad.price)}" placeholder="+300 ฿ / +50%" oninput="getRateAddons(STATE.rates[${idx}], currentRateTab)[${aIdx}].price=this.value;persist()">
                                     <button type="button" class="btn btn-danger btn-xs" style="min-width:26px;padding:4px 6px" onclick="deleteRateAddon(${idx}, ${aIdx})" title="ลบ Add-on">${uiIco('trash')}</button>
-                                </div>`).join('') : '<div class="admin-empty" style="padding:8px">ยังไม่มี Add-on สำหรับสไตล์นี้</div>'}
+                                </div>`).join('') : '<div class="admin-empty" style="padding:8px">ยังไม่มี Add-on สำหรับสไตล์นี้</div>') : '<div class="admin-empty" style="padding:8px">ปิดแสดง Add-ons สำหรับสไตล์นี้แล้ว</div>'}
                         </div>`;
                     })()}
                 </div>`;
