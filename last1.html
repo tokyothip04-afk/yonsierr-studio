@@ -7762,7 +7762,8 @@
                 const extraWrap = $('#sfCalcExtraWrap');
                 if (extraWrap) { extraWrap.style.display = 'none'; extraWrap.innerHTML = ''; }
                 const charWrap = $('#sfCalcLegacyCharWrap');
-                if (charWrap) charWrap.style.display = 'block';
+                if (charWrap) charWrap.style.display = 'none';
+                if ($('#sfCChar')) $('#sfCChar').value = '1';
             } else {
                 ensureRateTable(r);
                 const scIdx = Math.max(0, Number($('#sfCScale')?.value || 0));
@@ -7796,8 +7797,9 @@
 
                 const charWrap = $('#sfCalcLegacyCharWrap');
                 if (charWrap) {
-                    charWrap.style.display = (totalPriceCols <= 1 && tableExtraCols.length === 0) ? 'block' : 'none';
+                    charWrap.style.display = 'none';
                 }
+                if ($('#sfCChar')) $('#sfCChar').value = '1';
 
                 const extraWrap = $('#sfCalcExtraWrap');
                 if (extraWrap) {
@@ -7884,7 +7886,7 @@
                             </select>
                         </div>
                         <div id="sfCalcTierWrap"></div>
-                        <div id="sfCalcLegacyCharWrap">
+                        <div id="sfCalcLegacyCharWrap" style="display:none">
                             <h4>จำนวนตัวละคร</h4>
                             <select id="sfCChar" onchange="calcSf()">
                                 <option value="1">1 ตัว</option>
@@ -7912,7 +7914,7 @@
                             <small id="sfCNote" style="font-size:10.5px;color:var(--ink-soft)">มัดจำ 50% ก่อนเริ่มงาน</small><br>
                             ${isPaused
                     ? `<button type="button" class="sf-btn" style="margin-top:8px;opacity:.6;cursor:not-allowed" disabled>${uiIco('lock')} ปิดรับชั่วคราว</button>`
-                    : `<button type="button" class="sf-btn" style="margin-top:8px" onclick="bookSfNow()">${typeof currentOrderItems !== 'undefined' ? `${uiIco('receipt')} ส่งรายการเข้าใบสลิป ♡` : `${uiIco('copy')} คัดลอกสรุปส่ง DM ♡`}</button>`}
+                    : `<button type="button" class="sf-btn" style="margin-top:8px" onclick="bookSfNow()">${uiIco('copy')} คัดลอกสรุปส่ง DM ♡</button>`}
                         </div>
                     </article>
                     </div></div>
@@ -7935,13 +7937,8 @@
             let running = 0;
 
             if (r.priceMode === 'single') {
-                let basePrice = parseRateNumber(r.singlePrice) ?? 0;
-                let desc = r.n + (r.singleNote ? ` (${r.singleNote})` : '');
-                const ch = Number($('#sfCChar')?.value || 1);
-                if (ch > 1) {
-                    basePrice = Math.round(basePrice * (1 + 0.7 * (ch - 1)));
-                    desc += ` (${ch} ตัว)`;
-                }
+                const basePrice = parseRateNumber(r.singlePrice) ?? 0;
+                const desc = r.n + (r.singleNote ? ` (${r.singleNote})` : '');
                 items.push({ desc, qty: 1, price: basePrice });
                 running += basePrice;
             } else {
@@ -7950,21 +7947,13 @@
                 const row = (r.rows && r.rows[scIdx]) || [];
                 const scaleName = String(row[0] || '');
                 const totalPriceCols = r.colTypes.filter((t, i) => i > 0 && t === 'price').length;
-                const tableHasExtra = r.colTypes.some((t, i) => i > 0 && t === 'extra');
                 const pCols = getRowPriceCols(r, scIdx);
                 const exCols = getRowExtraCols(r, scIdx);
                 const chosenPrice = pCols.find(p => p.colIdx === sfCalcPriceColIdx) || pCols[0] || null;
 
                 if (chosenPrice) {
-                    let basePrice = chosenPrice.price;
-                    let desc = totalPriceCols > 1 ? `${scaleName} (${chosenPrice.name})` : `${r.n} - ${scaleName}`;
-                    if (totalPriceCols <= 1 && !tableHasExtra) {
-                        const ch = Number($('#sfCChar')?.value || 1);
-                        if (ch > 1) {
-                            basePrice = Math.round(basePrice * (1 + 0.7 * (ch - 1)));
-                            desc += ` (${ch} ตัว)`;
-                        }
-                    }
+                    const basePrice = chosenPrice.price;
+                    const desc = totalPriceCols > 1 ? `${scaleName} (${chosenPrice.name})` : `${r.n} - ${scaleName}`;
                     items.push({ desc, qty: 1, price: basePrice });
                     running += basePrice;
                 }
@@ -8047,8 +8036,6 @@
                 if ($('#ordNote')) $('#ordNote').value = briefTxt;
                 if (typeof renderOrderItems === 'function') renderOrderItems();
                 if (typeof renderReceiptPreview === 'function') renderReceiptPreview();
-                toast(free ? `ส่งรายการเข้าใบสลิปแล้ว (${fmt(summary.total)}) — เหลือ ${free} คิว` : 'คิวเต็มแล้ว ลองใหม่รอบหน้านะคะ');
-                return;
             }
             const svc = getServiceById(bMode);
             const lines = [
