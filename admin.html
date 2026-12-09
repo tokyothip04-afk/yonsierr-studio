@@ -17553,13 +17553,16 @@
                 const rowsCnt = Math.ceil(shown.length / cols);
                 const gap = 16;
                 if (isList) {
-                    const itemH = showDesc ? 156 : 134;
+                    const maxRowsAny = Math.max(2, ...shown.map(st => Math.min(4, (st.rows || []).length || 1)));
+                    const hasAnyExtra = shown.some(st => (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra'));
+                    const itemH = Math.max(showDesc ? 156 : 134, (hasAnyExtra ? 38 : 16) + maxRowsAny * 32 + 24);
                     neededBodyH = rowsCnt * itemH + Math.max(0, rowsCnt - 1) * gap;
                     multiSpec = { isList: true, shown, cols, rowsCnt, gap, cardW: innerW, cardH: itemH };
                 } else {
                     const cardW = (innerW - gap * (cols - 1)) / cols;
                     const maxScalesAny = Math.max(2, ...shown.map(st => Math.min(4, (st.rows || []).length || 1)));
-                    const autoCardH = 18 + 104 + (showDesc ? 30 : 12) + maxScalesAny * 36 + 22;
+                    const hasAnyExtra = shown.some(st => (st.colTypes || []).some((t, ci) => ci > 0 && t === 'extra'));
+                    const autoCardH = 18 + 104 + (showDesc ? 30 : 12) + (hasAnyExtra ? 24 : 0) + maxScalesAny * 36 + 22;
                     neededBodyH = rowsCnt * autoCardH + Math.max(0, rowsCnt - 1) * gap;
                     multiSpec = { isList: false, shown, cols, rowsCnt, gap, cardW, cardH: autoCardH };
                 }
@@ -17780,7 +17783,10 @@
                     cols.forEach((col, ci) => {
                         const cx = ci === 0 ? ix + 20 : ix + firstColW + (ci - 1) * otherColW + otherColW / 2;
                         ctx.textAlign = ci === 0 ? 'left' : 'center';
-                        ctx.fillText(String(col), cx, iy + headRowH / 2, (ci === 0 ? firstColW - 28 : otherColW - 14));
+                        const colLbl = (ci > 0 && r.colTypes[ci] === 'extra' && !String(col).trim().startsWith('+'))
+                            ? '+ ' + String(col)
+                            : String(col);
+                        ctx.fillText(colLbl, cx, iy + headRowH / 2, (ci === 0 ? firstColW - 28 : otherColW - 14));
                     });
 
                     shownRows.forEach((row, ri) => {
@@ -17791,22 +17797,24 @@
                         }
                         row.forEach((cell, ci) => {
                             const isP = r.colTypes[ci] === 'price';
+                            const isEx = r.colTypes[ci] === 'extra';
                             const valStr = String(cell ?? '').trim() || '-';
                             if (ci === 0) {
                                 ctx.textAlign = 'left';
                                 ctx.fillStyle = pal.ink;
                                 ctx.font = '700 22px "Mali",sans-serif';
                                 ctx.fillText('✦ ' + valStr, ix + 20, ry + rowH / 2, firstColW - 28);
-                            } else if (isP && parseRateNumber(valStr) !== null) {
+                            } else if ((isP || isEx) && parseRateNumber(valStr) !== null) {
                                 const n = parseRateNumber(valStr);
-                                const pTxt = /^[\s,+฿\d.]+$/.test(valStr) ? fmt(n) : valStr;
+                                const rawNum = /^[\s,+฿\d.]+$/.test(valStr);
+                                const pTxt = isEx ? (rawNum ? `+${fmt(n)}` : valStr) : (rawNum ? fmt(n) : valStr);
                                 const cx = ix + firstColW + (ci - 1) * otherColW + otherColW / 2;
-                                ctx.font = '800 22px "Comfortaa","Mali",sans-serif';
-                                const pw = Math.min(otherColW - 14, ctx.measureText(pTxt).width + 28);
-                                ctx.fillStyle = pal.priceBg;
+                                ctx.font = '800 21px "Comfortaa","Mali",sans-serif';
+                                const pw = Math.min(otherColW - 14, ctx.measureText(pTxt).width + 26);
+                                ctx.fillStyle = isEx ? pal.accent : pal.priceBg;
                                 rcmRoundRect(ctx, cx - pw / 2, ry + (rowH - 38) / 2, pw, 38, 19);
                                 ctx.fill();
-                                ctx.fillStyle = pal.priceInk;
+                                ctx.fillStyle = isEx ? pal.title : pal.priceInk;
                                 ctx.textAlign = 'center';
                                 ctx.fillText(pTxt, cx, ry + rowH / 2, pw - 12);
                             } else {
@@ -17880,7 +17888,9 @@
                             rcmRoundRect(ctx, sx, ty, tSize, tSize, 18); ctx.stroke();
                         }
 
-                        const rightColW = 280;
+                        const extraIdxList = (r.colTypes || []).map((t, ci) => (ci > 0 && t === 'extra') ? ci : -1).filter(ci => ci > 0);
+                        const hasExtraCol = extraIdxList.length > 0;
+                        const rightColW = hasExtraCol ? 340 : 280;
                         const midX = rImg ? sx + tSize + 20 : sx;
                         const midW = cardW - 40 - (rImg ? tSize + 20 : 0) - rightColW - 18;
 
@@ -17939,20 +17949,35 @@
                                 rcmAutoFitText(ctx, r.singleNote, rx + rightColW / 2, ry + rh / 2 + 18, rightColW - 24, 700, 16, 13);
                             }
                         } else {
-                            const rList = (r.rows || []).slice(0, 3);
-                            const stepH = Math.min(32, Math.floor((rh - 12) / Math.max(1, rList.length)));
-                            const startY = ry + (rh - rList.length * stepH) / 2;
+                            const rList = (r.rows || []).slice(0, 4);
+                            const headOff = hasExtraCol ? 22 : 0;
+                            const stepH = Math.min(30, Math.floor((rh - 12 - headOff) / Math.max(1, rList.length)));
+                            const startY = ry + headOff + (rh - headOff - rList.length * stepH) / 2;
+                            if (hasExtraCol) {
+                                const exHdr = '+' + String(r.columns[extraIdxList[0]] || 'เพิ่ม').replace(/^\+/, '');
+                                ctx.textBaseline = 'middle';
+                                ctx.fillStyle = pal.softInk;
+                                ctx.textAlign = 'right';
+                                rcmAutoFitText(ctx, 'ราคา', rx + rightColW - 102, ry + 13, 72, 700, 12, 10);
+                                rcmAutoFitText(ctx, exHdr, rx + rightColW - 14, ry + 13, 84, 700, 12, 10);
+                            }
                             rList.forEach((tRow, ri) => {
                                 const pCols = getRowPriceCols(r, ri);
+                                const exCols = getRowExtraCols(r, ri);
                                 const pStr = pCols.length ? fmt(pCols[0].price) : '-';
+                                const exStr = exCols.length ? `+${fmt(exCols[0].price)}` : '';
                                 const rowY = startY + ri * stepH + stepH / 2;
                                 ctx.textBaseline = 'middle';
                                 ctx.fillStyle = pal.ink;
                                 ctx.textAlign = 'left';
-                                rcmAutoFitText(ctx, String(tRow[0] || ''), rx + 14, rowY, rightColW - 115, 600, 16, 13);
+                                rcmAutoFitText(ctx, String(tRow[0] || ''), rx + 14, rowY, rightColW - (hasExtraCol ? 196 : 115), 600, 16, 13);
                                 ctx.fillStyle = pal.priceInk;
                                 ctx.textAlign = 'right';
-                                rcmAutoFitText(ctx, pStr, rx + rightColW - 14, rowY, 92, 800, 17, 13, '"Comfortaa","Mali",sans-serif');
+                                rcmAutoFitText(ctx, pStr, rx + rightColW - (hasExtraCol ? 102 : 14), rowY, 84, 800, 16, 12, '"Comfortaa","Mali",sans-serif');
+                                if (hasExtraCol) {
+                                    ctx.fillStyle = pal.title;
+                                    rcmAutoFitText(ctx, exStr || '-', rx + rightColW - 14, rowY, 80, 700, 15, 12, '"Comfortaa","Mali",sans-serif');
+                                }
                             });
                         }
                     } else {
@@ -18007,21 +18032,39 @@
                             ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
                             rcmAutoFitText(ctx, pTxt + (r.singleNote ? ' ' + r.singleNote : ''), sx + 16, sy + boxH / 2, sw - 32, 800, 26, 17, '"Comfortaa","Mali",sans-serif');
                         } else {
-                            const maxScales = Math.max(2, Math.min(4, Math.floor(remH / 36)));
+                            const gridExIdx = (r.colTypes || []).map((t, ci) => (ci > 0 && t === 'extra') ? ci : -1).filter(ci => ci > 0);
+                            const gridHasEx = gridExIdx.length > 0;
+                            let rowStartY = sy;
+                            if (gridHasEx && remH >= 84) {
+                                const exHdr = '+' + String(r.columns[gridExIdx[0]] || 'เพิ่ม').replace(/^\+/, '');
+                                ctx.textBaseline = 'middle';
+                                ctx.fillStyle = pal.softInk;
+                                ctx.textAlign = 'right';
+                                rcmAutoFitText(ctx, 'ราคา', sx + sw - 92, sy + 9, 68, 700, 12, 10);
+                                rcmAutoFitText(ctx, exHdr, sx + sw - 12, sy + 9, 76, 700, 12, 10);
+                                rowStartY += 22;
+                            }
+                            const maxScales = Math.max(2, Math.min(4, Math.floor((cy + cardH - 16 - rowStartY) / 36)));
                             (r.rows || []).slice(0, maxScales).forEach((tRow, ri) => {
                                 const pCols = getRowPriceCols(r, ri);
+                                const exCols = getRowExtraCols(r, ri);
                                 const pStr = pCols.length ? fmt(pCols[0].price) : '-';
-                                const ry = sy + ri * 36;
+                                const exStr = exCols.length ? `+${fmt(exCols[0].price)}` : '';
+                                const ry = rowStartY + ri * 36;
                                 ctx.fillStyle = ri % 2 === 0 ? pal.soft : '#ffffff';
                                 rcmRoundRect(ctx, sx, ry, sw, 32, 10);
                                 ctx.fill();
                                 ctx.textBaseline = 'middle';
                                 ctx.fillStyle = pal.ink;
                                 ctx.textAlign = 'left';
-                                rcmAutoFitText(ctx, '✦ ' + String(tRow[0] || ''), sx + 12, ry + 16, sw - 120, 600, 17, 13);
+                                rcmAutoFitText(ctx, '✦ ' + String(tRow[0] || ''), sx + 12, ry + 16, sw - (gridHasEx ? 182 : 120), 600, 17, 13);
                                 ctx.fillStyle = pal.priceInk;
                                 ctx.textAlign = 'right';
-                                rcmAutoFitText(ctx, pStr, sx + sw - 12, ry + 16, 105, 800, 18, 14, '"Comfortaa","Mali",sans-serif');
+                                rcmAutoFitText(ctx, pStr, sx + sw - (gridHasEx ? 92 : 12), ry + 16, 78, 800, 17, 13, '"Comfortaa","Mali",sans-serif');
+                                if (gridHasEx) {
+                                    ctx.fillStyle = pal.title;
+                                    rcmAutoFitText(ctx, exStr || '-', sx + sw - 12, ry + 16, 74, 700, 15, 12, '"Comfortaa","Mali",sans-serif');
+                                }
                             });
                         }
                     }
