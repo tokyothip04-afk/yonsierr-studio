@@ -2478,6 +2478,13 @@
             font-size: 11.5px;
             line-height: 1.7;
             color: var(--ink-soft);
+            white-space: pre-line;
+        }
+        .sf-acc .rte-toolbar {
+            margin: 0 14px 6px;
+        }
+        .sf-acc .rte-pop {
+            margin: 0 14px 8px;
         }
         .sf-window.preview-only .sf-acc:not(.open) .sf-acc-body {
             display: none;
@@ -7063,9 +7070,10 @@
                 return `
                     <div class="sf-acc ${bPreview ? '' : 'open'}">
                         <div class="sf-acc-head" onclick="if(bPreview)this.parentElement.classList.toggle('open')">
-                            <span>${esc(faq.head)}</span><span>+</span>
+                            <span ${edAttr()} oninput="const fk=getActiveTosKey(bMode);const fq=(STATE.tosData?.[fk]?.faqs||[]).find(f=>f.id==='${esc(faq.id)}');if(fq){fq.head=this.textContent;persist();}">${esc(faq.head)}</span><span>+</span>
                         </div>
-                        <div class="sf-acc-body">${esc(faq.body)}</div>
+                        ${renderRichToolbarAndPop(idx)}
+                        <div class="sf-acc-body sf-panel-body" style="white-space:pre-line" ${!bPreview ? `${edAttr()} onfocus="focusPanelEditor(${idx})" onkeyup="saveRichRange(${idx})" onmouseup="saveRichRange(${idx})" ontouchend="saveRichRange(${idx})" oninput="syncPanelBodyHtml(${idx})"` : ''} onclick="onClickPanelBody(${idx}, event)">${getPanelBodyHtml(faq.body)}</div>
                     </div>`;
             }
             return '';
