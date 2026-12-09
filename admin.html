@@ -9220,6 +9220,14 @@
                             <option value="matcha">🍵 Matcha Mint</option>
                         </select>
                     </div>
+                    <div class="field">
+                        <label>ลายพื้นหลังการ์ด</label>
+                        <select class="sel" id="rcmBgSel" onchange="renderRateCardCanvas()">
+                            <option value="grid" selected>▦ ลายตารางกริด (Grid)</option>
+                            <option value="dots">⁙ ลายจุด (Polka Dots)</option>
+                            <option value="gradient">🌈 พื้นไล่สีเรียบ (Gradient)</option>
+                        </select>
+                    </div>
                 </div>
                 <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--ink)">
                     <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="rcmShowImg" checked onchange="renderRateCardCanvas()" style="accent-color:var(--lime-deep)"> รูปตัวอย่าง</label>
@@ -9234,6 +9242,7 @@
                 </div>
                 <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
                     <button type="button" class="btn btn-soft btn-sm" onclick="closeRateCardMaker()">ปิด</button>
+                    <button type="button" class="btn btn-sky btn-sm" id="rcmCarouselBtn" onclick="exportRateCardCarousel()">📚 โหลดชุด Carousel (ทุกสไตล์)</button>
                     <button type="button" class="btn btn-sky btn-sm" id="rcmShareBtn" style="display:none" onclick="shareRateCardPng()">📤 แชร์ / บันทึกลงเครื่อง</button>
                     <button type="button" class="btn btn-lime btn-sm" onclick="downloadRateCardPng()">📥 ดาวน์โหลดรูป PNG</button>
                 </div>
@@ -17563,17 +17572,40 @@
             canvas.width = W;
             canvas.height = H;
 
-            // 1. Background & Pastel Grid
-            ctx.fillStyle = pal.bg;
-            ctx.fillRect(0, 0, W, H);
-            ctx.strokeStyle = pal.grid;
-            ctx.lineWidth = 1.5;
-            const gridStep = 36;
-            for (let gx = 0; gx <= W; gx += gridStep) {
-                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
-            }
-            for (let gy = 0; gy <= H; gy += gridStep) {
-                ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+            // 1. Background Pattern (Grid / Polka Dots / Gradient)
+            const bgStyle = $('#rcmBgSel')?.value || 'grid';
+            if (bgStyle === 'gradient') {
+                const grad = ctx.createLinearGradient(0, 0, W, H);
+                grad.addColorStop(0, pal.bg);
+                grad.addColorStop(0.55, pal.soft);
+                grad.addColorStop(1, pal.accent);
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, W, H);
+            } else {
+                ctx.fillStyle = pal.bg;
+                ctx.fillRect(0, 0, W, H);
+                if (bgStyle === 'dots') {
+                    ctx.fillStyle = pal.grid;
+                    const dotStep = 34;
+                    for (let dy = 18; dy < H; dy += dotStep) {
+                        const rowOff = (Math.floor(dy / dotStep) % 2) * (dotStep / 2);
+                        for (let dx = 18 + rowOff; dx < W; dx += dotStep) {
+                            ctx.beginPath();
+                            ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+                } else {
+                    ctx.strokeStyle = pal.grid;
+                    ctx.lineWidth = 1.5;
+                    const gridStep = 36;
+                    for (let gx = 0; gx <= W; gx += gridStep) {
+                        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+                    }
+                    for (let gy = 0; gy <= H; gy += gridStep) {
+                        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+                    }
+                }
             }
 
             ctx.save();
@@ -18069,6 +18101,69 @@
                 }
             }
             downloadRateCardPng();
+        }
+
+        async function exportRateCardCarousel() {
+            const svcId = $('#rcmServiceSel')?.value || getServices()[0]?.id;
+            const styleSel = $('#rcmStyleSel');
+            const btn = $('#rcmCarouselBtn');
+            if (!styleSel) return;
+            const styles = (STATE.rates || []).filter(r => r.g === svcId);
+            if (!styles.length) return toast('ยังไม่มีสไตล์งานในหมวดนี้ค่ะ');
+
+            const prevVal = styleSel.value;
+            const slidePlan = [
+                { val: 'all', name: `01-${svcId}-overview.png` },
+                ...styles.map((r, i) => ({
+                    val: r.id,
+                    name: `${String(i + 2).padStart(2, '0')}-${svcId}-${String(r.n || 'style').toLowerCase().replace(/[^a-z0-9ก-๙_-]+/gi, '-').slice(0, 24)}.png`
+                }))
+            ];
+
+            if (btn) btn.disabled = true;
+            const slides = [];
+            try {
+                for (let i = 0; i < slidePlan.length; i++) {
+                    if (btn) btn.textContent = `⏳ กำลังสร้างสไลด์ ${i + 1}/${slidePlan.length}...`;
+                    styleSel.value = slidePlan[i].val;
+                    await renderRateCardCanvas();
+                    const blob = await getRateCardBlob();
+                    if (blob) slides.push({ blob, name: slidePlan[i].name });
+                }
+            } finally {
+                styleSel.value = prevVal;
+                onRcmStyleChange();
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = '📚 โหลดชุด Carousel (ทุกสไตล์)';
+                }
+            }
+
+            if (!slides.length) return toast('ไม่สามารถสร้างชุดภาพ Carousel ได้ค่ะ');
+
+            const files = slides.map(s => new File([s.blob], s.name, { type: 'image/png' }));
+            if (navigator.canShare && navigator.canShare({ files })) {
+                try {
+                    await navigator.share({ files, title: `Commission Carousel (${svcId})` });
+                    toast(`✓ ส่งออกชุด Carousel ${slides.length} สไลด์แล้วค่ะ`);
+                    return;
+                } catch (err) {
+                    if (err?.name === 'AbortError') return;
+                }
+            }
+
+            for (let i = 0; i < slides.length; i++) {
+                const url = URL.createObjectURL(slides[i].blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = slides[i].name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+                if (i < slides.length - 1) await new Promise(r => setTimeout(r, 280));
+            }
+            toast(`✓ ดาวน์โหลดชุด Carousel ครบ ${slides.length} สไลด์แล้วค่ะ`);
         }
 
         /* ================= 6. DATA PAGE: GALLERY ================= */
