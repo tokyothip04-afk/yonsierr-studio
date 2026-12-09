@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /last1.html
+Disallow: /api/
+
+Sitemap: https://yonsierr-studio.pages.dev/sitemap.xml
